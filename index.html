@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XPwLOSjail4l1rTnULL+clMl0WCvBii88baccBEaA5o=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LQbFsftkHmO1+770DiqMX/Uv5hqbwF4mOO4Fvy5t5K8=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -1146,12 +1146,39 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-09.1';
-  // Admin-innlogging (passordet lagres kun som saltet PBKDF2-hash)
+  const APP_VERSION = '2026-12-09.2';
+  // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
+  // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
   const ADMIN_SALT = '2dfb275a19f9ed7698873f6c62b87acc';
-  const ADMIN_HASH = 'cc50f9cc568bd0249e23104659bee55ef9195f5d45ed3cd95e89cadb2a347394';
+  const ADMIN_HASH = '3fda507764a18aefec2d99231ef7dc5f058adfe413d23e64d4094fad98db0c30';
   const ADMIN_ITER = 600000;
+  function hexBytes(h) { return new Uint8Array(String(h).match(/../g).map((x) => parseInt(x, 16))); }
+  /** Liten synkron SHA-256 (FIPS 180-4) for å sjekke admin-økten ved oppstart. */
+  function sha256Hex(bytes) {
+    const K = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const len = bytes.length, total = Math.ceil((len + 9) / 64) * 64, m = new Uint8Array(total);
+    m.set(bytes); m[len] = 0x80;
+    const dv = new DataView(m.buffer); dv.setUint32(total - 4, len * 8); dv.setUint32(total - 8, Math.floor(len / 0x20000000));
+    const w = new Uint32Array(64), r = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let o = 0; o < total; o += 64) {
+      for (let i = 0; i < 16; i++) w[i] = dv.getUint32(o + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const s0 = r(w[i - 15], 7) ^ r(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = r(w[i - 2], 17) ^ r(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+      }
+      let [a, b, c, d, e, f, g, h] = H;
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + (r(e, 6) ^ r(e, 11) ^ r(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) >>> 0;
+        const t2 = ((r(a, 2) ^ r(a, 13) ^ r(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    return H.map((x) => x.toString(16).padStart(8, '0')).join('');
+  }
   // Plex-stier: /library/… med vanlige tegn, ingen «..», maks 300 tegn
   const SAFE_PLEX_PATH = /^(?!.*\.\.)\/library\/[A-Za-z0-9\/._~%+-]{1,290}$/;
   // Fast sangliste som alle besøkende får (publiseres av admin)
@@ -1277,7 +1304,12 @@
   /* =====================================================================
    * Tilstand
    * ===================================================================== */
-  const isAdmin = (() => { try { return sessionStorage.getItem('kampdj.admin') === '1'; } catch { return false; } })();
+  const isAdmin = (() => {
+    try {
+      const k = sessionStorage.getItem('kampdj.admin') || '';
+      return /^[0-9a-f]{64}$/.test(k) && sha256Hex(hexBytes(k)) === ADMIN_HASH;
+    } catch { return false; }
+  })();
   let fixedList = null;          // publisert liste (kampdj-liste.json)
   let publicPlexToken = '';      // delt Plex-tilgang fra publisert liste
   let source = isAdmin
@@ -4137,11 +4169,12 @@
   const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
   const unhex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
   async function checkAdmin(user, pass) {
-    if (String(user || '').trim().toLowerCase() !== ADMIN_USER) return false;
-    if (!window.crypto || !crypto.subtle) return false;
+    if (String(user || '').trim().toLowerCase() !== ADMIN_USER) return null;
+    if (!window.crypto || !crypto.subtle) return null;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(ADMIN_SALT), iterations: ADMIN_ITER }, key, 256);
-    return safeEqual(hex(bits), ADMIN_HASH);
+    const k = hex(bits);
+    return safeEqual(sha256Hex(hexBytes(k)), ADMIN_HASH) ? k : null;
   }
   function safeEqual(a, b) {
     if (a.length !== b.length) return false;
@@ -4158,7 +4191,7 @@
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(p1), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, key, 256);
     $('newPass1').value = ''; $('newPass2').value = '';
-    out.value = `  const ADMIN_SALT = '${hex(salt)}';\n  const ADMIN_HASH = '${hex(bits)}';\n  const ADMIN_ITER = 600000;`;
+    out.value = `  const ADMIN_SALT = '${hex(salt)}';\n  const ADMIN_HASH = '${sha256Hex(new Uint8Array(bits))}';\n  const ADMIN_ITER = 600000;`;
     out.hidden = false; out.focus(); out.select();
     notify('Kopier de tre linjene og erstatt dem i index.html på GitHub. Det gamle passordet slutter å virke når siden er oppdatert.', 'success', { key: 'pw', timeout: 12000 });
   }
@@ -4353,11 +4386,11 @@
       e.preventDefault();
       const btn = $('adminLoginBtn');
       btn.disabled = true; $('adminLoginErr').textContent = '';
-      let ok = false;
-      try { ok = await checkAdmin($('adminUser').value, $('adminPass').value); } catch { ok = false; }
+      let ok = null;
+      try { ok = await checkAdmin($('adminUser').value, $('adminPass').value); } catch { ok = null; }
       btn.disabled = false;
       if (!ok) { $('adminLoginErr').textContent = 'Feil brukernavn eller passord.'; $('adminPass').value = ''; return; }
-      try { sessionStorage.setItem('kampdj.admin', '1'); } catch { /* ignorer */ }
+      try { sessionStorage.setItem('kampdj.admin', ok); } catch { /* ignorer */ }
       window.location.replace(REDIRECT_URI + '#admin');
       window.location.reload();
     });
