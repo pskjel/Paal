@@ -21,3 +21,13 @@ Publiseres på https://kampdj.no via GitHub Pages (`CNAME`-fila peker dit).
 DNS hos Gigahost: fire A-poster (`185.199.108.153`–`185.199.111.153`) og `www` CNAME → `pskjel.github.io`.
 
 Snarveier: `Space`/`M` = Mål, `T` = Timeout, `P` = Pause, `S` = stopp med fade, `Esc` = nødstopp.
+
+## Sikkerhet
+
+- `index.html` har en streng Content-Security-Policy. Den tillater bare det innebygde skriptet med en bestemt hash.
+  **Etter hver endring i `<script>`-delen må du kjøre** `python3 tools/oppdater-csp.py`, ellers starter ikke appen.
+  `python3 tools/oppdater-csp.py --sjekk` sier fra om hashen er utdatert.
+- Admin-innloggingen er bare en dør til redigeringsverktøyet i nettleseren. Den gir ingen tilgang til å endre kampdj.no.
+  Det som faktisk beskytter siden, er GitHub-kontoen (to-trinns innlogging) og at bare den kan laste opp `kampdj-liste.json`.
+- Bytt admin-passord under Admin → «Bytt admin-passord». Lim inn de tre linjene i `index.html` og kjør CSP-verktøyet.
+- Del aldri Plex-nøkkelen til eierkontoen. Bruk en egen klubbkonto som bare har tilgang til musikkbiblioteket.

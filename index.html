@@ -2,6 +2,8 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-XPwLOSjail4l1rTnULL+clMl0WCvBii88baccBEaA5o=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -892,6 +894,17 @@
           </div>
           <div class="hint" id="publishHint">Listen som publiseres er alle Plex-sangene i Mål, Timeout og Pause med dropp, samt auto-stopp og volum. Last opp fila til GitHub-repoet (Add file → Upload files) – etter 1–2 minutter får alle på kampdj.no den nye listen.</div>
         </div>
+
+        <div class="section">
+          <h3>Bytt admin-passord</h3>
+          <div class="set-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+            <div><label class="lbl" for="newPass1">Nytt passord</label><input id="newPass1" type="password" autocomplete="new-password" minlength="14"></div>
+            <div><label class="lbl" for="newPass2">Gjenta</label><input id="newPass2" type="password" autocomplete="new-password" minlength="14"></div>
+          </div>
+          <div class="row" style="margin-top:12px"><button class="btn" id="newPassBtn" type="button">Lag nye passord-linjer</button></div>
+          <textarea id="newPassOut" hidden readonly rows="3" spellcheck="false" style="width:100%;margin-top:12px;font-family:var(--mono);font-size:.78rem"></textarea>
+          <div class="hint">Passordet beregnes bare her i nettleseren og sendes ingen steder. Lim inn de tre linjene i index.html på GitHub i stedet for de gamle ADMIN_SALT/ADMIN_HASH/ADMIN_ITER. Bruk et unikt passord som ikke brukes noe annet sted.</div>
+        </div>
       </div>
 
       <div class="section">
@@ -1109,6 +1122,7 @@
 <script>
 (() => {
   'use strict';
+  if (window.top !== window.self) { document.documentElement.style.display = 'none'; try { window.top.location.replace(window.self.location.href); } catch { /* blokkert */ } return; }
 
   /* =====================================================================
    * Konfigurasjon
@@ -1132,12 +1146,14 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-05.1';
+  const APP_VERSION = '2026-12-09.1';
   // Admin-innlogging (passordet lagres kun som saltet PBKDF2-hash)
   const ADMIN_USER = 'pskjel';
-  const ADMIN_SALT = 'edcdeea86baf99047079536a52e02a0b';
-  const ADMIN_HASH = 'ecc8ab714c7774566d9c999d0f188f529dde611003c99d41bc24524cd46b06af';
-  const ADMIN_ITER = 210000;
+  const ADMIN_SALT = '2dfb275a19f9ed7698873f6c62b87acc';
+  const ADMIN_HASH = 'cc50f9cc568bd0249e23104659bee55ef9195f5d45ed3cd95e89cadb2a347394';
+  const ADMIN_ITER = 600000;
+  // Plex-stier: /library/… med vanlige tegn, ingen «..», maks 300 tegn
+  const SAFE_PLEX_PATH = /^(?!.*\.\.)\/library\/[A-Za-z0-9\/._~%+-]{1,290}$/;
   // Fast sangliste som alle besøkende får (publiseres av admin)
   const FIXED_LIST_URL = './kampdj-liste.json';
   const FADE_MS = 1500;
@@ -1313,7 +1329,7 @@
   function normalizeTrack(o, defaultCat = 'mal') {
     if (!o || typeof o !== 'object') return null;
     if (o.source === 'plex') {
-      if (!o.plexKey || typeof o.partKey !== 'string' || !o.partKey.startsWith('/library/')) return null;
+      if (!/^\d{1,12}$/.test(String(o.plexKey ?? '')) || !SAFE_PLEX_PATH.test(o.partKey || '')) return null;
       const d = Number(o.dropMs);
       return {
         id: (typeof o.id === 'string' && o.id.trim()) ? o.id.trim().slice(0, 64) : newId(),
@@ -1321,10 +1337,10 @@
         tittel: String(o.tittel ?? o.title ?? 'Ukjent tittel').slice(0, 200),
         artist: String(o.artist ?? '').slice(0, 200),
         source: 'plex',
-        plexKey: String(o.plexKey).slice(0, 40),
+        plexKey: String(o.plexKey),
         partKey: o.partKey.slice(0, 300),
         durationMs: Number(o.durationMs) || 0,
-        thumb: typeof o.thumb === 'string' ? o.thumb.slice(0, 300) : '',
+        thumb: typeof o.thumb === 'string' && SAFE_PLEX_PATH.test(o.thumb) ? o.thumb : '',
         fileName: typeof o.fileName === 'string' ? o.fileName.slice(0, 200) : '',
         dropMs: Number.isFinite(d) && d >= 0 ? Math.round(d) : 0,
         ...(o.dropSource === 'manual' || o.dropSource === 'auto' ? { dropSource: o.dropSource } : {})
@@ -2124,6 +2140,10 @@
     renderPlex();
   }
 
+  /** Bare https-adresser under plex.direct godtas – ellers kunne Plex-nøkkelen sendes til en fremmed server. */
+  function isPlexDirect(uri) {
+    try { const u = new URL(String(uri)); return u.protocol === 'https:' && /\.plex\.direct$/i.test(u.hostname) && !u.username && !u.password; } catch { return false; }
+  }
   async function plexPing(base, token) {
     try {
       const res = await fetchT(`${base}/identity?${new URLSearchParams({ 'X-Plex-Token': token })}`, { headers: { Accept: 'application/json' } }, 4500);
@@ -2132,7 +2152,7 @@
   }
   async function plexPickConnection(resource) {
     const token = resource.accessToken || plexToken();
-    const conns = (resource.connections || []).filter((c) => c && c.uri && (c.protocol === 'https' || String(c.uri).startsWith('https://')));
+    const conns = (resource.connections || []).filter((c) => c && isPlexDirect(c.uri));
     const direct = conns.filter((c) => !c.relay);
     const relay = conns.filter((c) => c.relay);
     for (const group of [direct, relay]) {
@@ -4121,7 +4141,26 @@
     if (!window.crypto || !crypto.subtle) return false;
     const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
     const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(ADMIN_SALT), iterations: ADMIN_ITER }, key, 256);
-    return hex(bits) === ADMIN_HASH;
+    return safeEqual(hex(bits), ADMIN_HASH);
+  }
+  function safeEqual(a, b) {
+    if (a.length !== b.length) return false;
+    let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return d === 0;
+  }
+  /** Lager nye ADMIN_SALT/ADMIN_HASH-linjer lokalt – passordet forlater aldri nettleseren. */
+  async function makeAdminHash() {
+    const p1 = $('newPass1').value, p2 = $('newPass2').value, out = $('newPassOut');
+    out.hidden = true;
+    if (p1 !== p2) { notify('Passordene er ikke like.', 'error', { key: 'pw' }); return; }
+    if (p1.length < 14) { notify('Bruk minst 14 tegn – gjerne 4–5 tilfeldige ord. Passordet skal ikke brukes noe annet sted.', 'error', { key: 'pw' }); return; }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(p1), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 600000 }, key, 256);
+    $('newPass1').value = ''; $('newPass2').value = '';
+    out.value = `  const ADMIN_SALT = '${hex(salt)}';\n  const ADMIN_HASH = '${hex(bits)}';\n  const ADMIN_ITER = 600000;`;
+    out.hidden = false; out.focus(); out.select();
+    notify('Kopier de tre linjene og erstatt dem i index.html på GitHub. Det gamle passordet slutter å virke når siden er oppdatert.', 'success', { key: 'pw', timeout: 12000 });
   }
   function openAdminLogin() {
     $('adminLogin').hidden = false;
@@ -4323,6 +4362,7 @@
       window.location.reload();
     });
     $('publishBtn').addEventListener('click', publishList);
+    $('newPassBtn').addEventListener('click', () => { makeAdminHash().catch(() => notify('Kunne ikke lage passord-hash i denne nettleseren.', 'error', { key: 'pw' })); });
     $('goalLenMinus').addEventListener('click', () => setGoalLen(settings.autoStopSek - 1));
     $('goalLenPlus').addEventListener('click', () => setGoalLen(settings.autoStopSek + 1));
     $('goalLen').addEventListener('change', () => { const v = parseSeconds($('goalLen').value); if (Number.isFinite(v)) setGoalLen(v); else renderGoalLen(); });
