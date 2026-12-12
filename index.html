@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LQbFsftkHmO1+770DiqMX/Uv5hqbwF4mOO4Fvy5t5K8=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5p/Ut8M1eoneFU+ymnYf2ScPssNvS/nf95uamT8K0BM=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -853,6 +853,7 @@
         </div>
       </div>
       <label class="chk"><input type="checkbox" id="sFade"> Myk fade ut de siste 1,5 sek før auto-stopp (av = brå kutt)</label>
+      <label class="chk"><input type="checkbox" id="sPauseNext"> PAUSE spiller neste sang automatisk når en sang er ferdig</label>
       <div class="hint">Auto-stopp gjelder bare MÅL-sanger (0 = av). Volum er prosent av hovedvolumet. Lagres automatisk.</div>
 
       <div class="section">
@@ -1146,7 +1147,7 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-09.2';
+  const APP_VERSION = '2026-12-12.1';
   // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
   // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
@@ -1210,7 +1211,7 @@
     pause: { navn: 'Pause', btn: 'pauseBtn' }
   };
   const DEFAULT_SETTINGS = {
-    autoStopSek: 5, autoStopFade: true, vol: { mal: 100, timeout: 65, pause: 70 },
+    autoStopSek: 5, autoStopFade: true, pauseAutoNext: true, vol: { mal: 100, timeout: 65, pause: 70 },
     finder: { startSek: 30, reaksjonSek: 0.2, bareUtenDropp: true }
   };
 
@@ -1419,6 +1420,7 @@
     const a = Number(raw.autoStopSek);
     if (Number.isFinite(a) && a >= 0 && a <= 600) s.autoStopSek = Math.round(a * 10) / 10;
     if (typeof raw.autoStopFade === 'boolean') s.autoStopFade = raw.autoStopFade;
+    if (typeof raw.pauseAutoNext === 'boolean') s.pauseAutoNext = raw.pauseAutoNext;
     if (raw.vol && typeof raw.vol === 'object') CAT_KEYS.forEach((k) => { if (raw.vol[k] !== undefined && raw.vol[k] !== '') s.vol[k] = clampVol(raw.vol[k]); });
     const f = raw.finder && typeof raw.finder === 'object' ? raw.finder : {};
     const fs = Number(f.startSek);
@@ -2459,6 +2461,7 @@
     if (cors) el.crossOrigin = 'anonymous';
     el.setAttribute('playsinline', '');
     ['play', 'pause', 'ended', 'loadedmetadata', 'seeked'].forEach((ev) => el.addEventListener(ev, () => { if (el === local.el) onLocalState(true); }));
+    el.addEventListener('ended', () => { if (el === local.el) onTrackEnded(local.track); });
     el.addEventListener('timeupdate', () => { if (el === local.el) onLocalState(false); });
     el.addEventListener('error', () => {
       if (el === local.el && !local.trying && local.track && el.getAttribute('src') && !el.getAttribute('src').startsWith('blob:')) {
@@ -2632,7 +2635,7 @@
     const off = Math.max(0, Math.min(offSec, ab.duration - 0.05));
     s.start(0, off);
     buf.src = s; buf.startedAt = local.ctx.currentTime; buf.offset = off; buf.playing = true; buf.dur = ab.duration;
-    s.onended = () => { if (buf.src === s) { buf.offset = buf.dur; buf.playing = false; buf.src = null; onBufState(true); } };
+    s.onended = () => { if (buf.src === s) { buf.offset = buf.dur; buf.playing = false; buf.src = null; onBufState(true); onTrackEnded(buf.track); } };
     clearInterval(buf.progTimer);
     buf.progTimer = setInterval(() => { if (buf.playing) onBufState(false); }, 500);
   }
@@ -3041,6 +3044,10 @@
   function onPlayerState(state) {
     if (!state) { liveState = null; renderNowPlaying(); return; }
     const cur = state.track_window && state.track_window.current_track;
+    const prev = liveState;
+    if (prev && !prev.paused && state.paused && state.position === 0 && prev.duration > 0 && currentPos() >= prev.duration - 3000 && nowPlaying) {
+      onTrackEnded(nowPlaying.track);
+    }
     liveState = {
       paused: state.paused,
       position: state.position,
@@ -3144,7 +3151,19 @@
     return remaining[Math.floor(Math.random() * remaining.length)];
   }
 
-  async function playCategory(cat) {
+  /** En sang spilte ferdig av seg selv. PAUSE fortsetter da med neste sang i runden. */
+  function onTrackEnded(track) {
+    if (!track || !nowPlaying || nowPlaying.track.id !== track.id) return;
+    if (nowPlaying.mode !== 'pause' || !settings.pauseAutoNext || isFading) return;
+    dbg('pause-sang ferdig → neste');
+    const id = track.id;
+    setTimeout(() => {
+      // Ikke start noe hvis noen har trykket en annen knapp i mellomtiden
+      if (nowPlaying && nowPlaying.track.id === id && nowPlaying.mode === 'pause') playCategory('pause', true);
+    }, 250);
+  }
+
+  async function playCategory(cat, auto = false) {
     const btn = $(CATS[cat].btn);
     if (busy) return;
     if (!tracksIn(cat).length) {
@@ -3167,7 +3186,8 @@
         setTimeout(() => prepareNext(cat), 1500);
         renderRound();
         renderNowPlaying();
-        btn.classList.remove('flash'); void btn.offsetWidth; btn.classList.add('flash');
+        if (!auto) { btn.classList.remove('flash'); void btn.offsetWidth; btn.classList.add('flash'); }
+        else notify(`Neste pause-sang: ${track.tittel}`, 'info', { key: 'autonext', timeout: 3500 });
       }
     } finally {
       busy = false;
@@ -3434,6 +3454,7 @@
     const subVol = (el, v) => { el.textContent = 'Volum '; const b = document.createElement('b'); b.textContent = v + ' %'; el.append(b, ' · egen runde'); };
     subVol($('timeoutSub'), settings.vol.timeout);
     subVol($('pauseSub'), settings.vol.pause);
+    if (settings.pauseAutoNext) $('pauseSub').lastChild.textContent = ' · spiller videre';
   }
 
   const MODE_TAG = { mal: ['Mål', 'mal'], timeout: ['Timeout', 'timeout'], pause: ['Pause', 'pause'], test: ['Test', 'test'] };
@@ -3626,6 +3647,7 @@
   function renderSettings() {
     $('sAuto').value = String(settings.autoStopSek);
     $('sFade').checked = settings.autoStopFade;
+    $('sPauseNext').checked = settings.pauseAutoNext;
     CAT_KEYS.forEach((k) => { $('sVol-' + k).value = settings.vol[k]; });
     $('sFinderStart').value = String(settings.finder.startSek);
     $('sFinderReact').value = String(settings.finder.reaksjonSek);
@@ -3898,6 +3920,7 @@
     settings = sanitizeSettings({
       autoStopSek: Number.isFinite(a) ? a : settings.autoStopSek,
       autoStopFade: $('sFade').checked,
+      pauseAutoNext: $('sPauseNext').checked,
       vol,
       finder: {
         startSek: Number.isFinite(fs) ? fs : settings.finder.startSek,
@@ -4241,7 +4264,7 @@
     if (!list.length) { notify('Ingen Plex-sanger å publisere.', 'warn', { key: 'publish' }); return; }
     const payload = {
       app: 'kampdj', versjon: 3, publisert: new Date().toISOString(), kilde: 'plex',
-      innstillinger: { autoStopSek: settings.autoStopSek, autoStopFade: settings.autoStopFade, vol: settings.vol },
+      innstillinger: { autoStopSek: settings.autoStopSek, autoStopFade: settings.autoStopFade, pauseAutoNext: settings.pauseAutoNext, vol: settings.vol },
       tracks: list.map((t) => ({ id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource }))
     };
     if ($('pubShare').checked) {
@@ -4469,6 +4492,7 @@
 
     ['sAuto', 'sVol-mal', 'sVol-timeout', 'sVol-pause'].forEach((id) => $(id).addEventListener('change', () => { onSettingsChange(); renderSettings(); }));
     $('sFade').addEventListener('change', onSettingsChange);
+    $('sPauseNext').addEventListener('change', onSettingsChange);
     ['sFinderStart', 'sFinderReact'].forEach((id) => $(id).addEventListener('change', () => { onSettingsChange(); renderSettings(); }));
     $('sFinderOnly').addEventListener('change', onSettingsChange);
 
