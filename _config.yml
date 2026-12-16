@@ -4,3 +4,4 @@ exclude:
   - tools
   - soundboard-sanger-2026-11-23.json
   - _config.yml
+  - sky

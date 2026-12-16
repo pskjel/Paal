@@ -1,0 +1,22 @@
+# KampDJ skylagring – se SKY.md for oppsett
+name = "kampdj-musikk"
+main = "worker.js"
+compatibility_date = "2026-11-15"
+workers_dev = true
+
+[vars]
+# Bare kampdj.no får bruke tjenesten fra nettleseren
+ALLOWED_ORIGINS = "https://kampdj.no,https://www.kampdj.no"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "kampdj-musikk"
+
+# Maks 10 forsøk på klubbkode per minutt per IP-adresse
+[[ratelimits]]
+name = "LOGIN_LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60

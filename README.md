@@ -31,3 +31,8 @@ Snarveier: `Space`/`M` = Mål, `T` = Timeout, `P` = Pause, `S` = stopp med fade,
   Det som faktisk beskytter siden, er GitHub-kontoen (to-trinns innlogging) og at bare den kan laste opp `kampdj-liste.json`.
 - Bytt admin-passord under Admin → «Bytt admin-passord». Lim inn de tre linjene i `index.html` og kjør CSP-verktøyet.
 - Del aldri Plex-nøkkelen til eierkontoen. Bruk en egen klubbkonto som bare har tilgang til musikkbiblioteket.
+
+## Skylagring
+
+Sangene kan ligge i Cloudflare R2 bak en Worker med klubbkode, slik at Plex ikke trengs på kamp. Se [`sky/SKY.md`](sky/SKY.md).
+Funksjonen er av til `CLOUD_URL` i `index.html` settes. Kjør `python3 tools/oppdater-csp.py` etterpå.

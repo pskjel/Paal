@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-5p/Ut8M1eoneFU+ymnYf2ScPssNvS/nf95uamT8K0BM=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-lCXOWSC2F4DyhK2a3RZR/7UfUiinz2ePaiBMGLEn6JQ=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:*; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -458,6 +458,7 @@
   /* Lydkilde */
   body.src-plex .spotify-only { display: none !important; }
   body:not(.src-plex) .plex-only { display: none !important; }
+  body:not(.cloud-on) .cloud-only { display: none !important; }
   #sourceSeg button[aria-pressed="true"] { background: var(--gold); color: var(--gold-ink); }
   #fnAccept { width: 100%; border-color: #4A3F2A; color: var(--gold); }
 
@@ -896,6 +897,16 @@
           <div class="hint" id="publishHint">Listen som publiseres er alle Plex-sangene i Mål, Timeout og Pause med dropp, samt auto-stopp og volum. Last opp fila til GitHub-repoet (Add file → Upload files) – etter 1–2 minutter får alle på kampdj.no den nye listen.</div>
         </div>
 
+        <div class="section cloud-only">
+          <h3>Skylagring</h3>
+          <div class="row">
+            <input class="grow" id="cloudKey" type="password" autocomplete="off" spellcheck="false" placeholder="Opplastingsnøkkel (UPLOAD_KEY)">
+            <button class="btn" id="cloudCheckBtn" type="button">Sjekk skyen</button>
+            <button class="btn primary" id="cloudUploadBtn" type="button">Last opp manglende sanger</button>
+          </div>
+          <div class="hint" id="cloudHint">Sangene hentes fra Plex på denne enheten og lastes opp til skyen. Besøkende spiller dem derfra med klubbkoden – Plex trengs ikke på kamp.</div>
+        </div>
+
         <div class="section">
           <h3>Bytt admin-passord</h3>
           <div class="set-grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
@@ -1037,6 +1048,23 @@
     </form>
   </div>
 
+  <!-- ===== Klubbkode (skylagring) ===== -->
+  <div class="overlay" id="clubCode" hidden role="dialog" aria-modal="true" aria-labelledby="clubCodeTitle">
+    <form class="finder" id="clubCodeForm" style="width:min(420px,100%)" autocomplete="off">
+      <div class="fn-head">
+        <h2 id="clubCodeTitle" class="legal-h">Klubbkode</h2>
+        <button class="btn sm ghost" id="clubCodeClose" type="button">Avbryt</button>
+      </div>
+      <div>
+        <p class="muted small" style="margin:0 0 10px">Musikken er bare for klubben. Skriv inn klubbkoden du har fått av laget – den huskes på denne enheten.</p>
+        <label class="lbl" for="clubCodeInput" style="margin-top:0">Klubbkode</label>
+        <input id="clubCodeInput" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+        <div class="hint bad" id="clubCodeErr" role="alert"></div>
+      </div>
+      <button class="btn primary" id="clubCodeBtn" type="submit" style="width:100%">Lås opp musikken</button>
+    </form>
+  </div>
+
   <!-- ===== Brukervilkår og personvern (må godkjennes) ===== -->
   <div class="overlay" id="consent" hidden role="dialog" aria-modal="true" aria-labelledby="consentTitle">
     <div class="finder legal">
@@ -1143,11 +1171,13 @@
   // musikkbiblioteket. Når den er satt, er musikken tilgjengelig på alle enheter uten innlogging.
   // NB: Verdien blir offentlig synlig i nettsiden.
   const PLEX_SHARED_TOKEN = '';
+  // Skylagring (Cloudflare Worker + R2, se sky/SKY.md). Tom = av. Eks: 'https://kampdj-musikk.dittnavn.workers.dev'
+  const CLOUD_URL = '';
   // Brukervilkår og personvern
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-12.1';
+  const APP_VERSION = '2026-12-16.1';
   // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
   // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
@@ -1197,6 +1227,8 @@
     source: 'soundboard.source',
     plex: 'soundboard.plex',
     plexPin: 'soundboard.plexPin',
+    cloud: 'soundboard.cloud',
+    cloudAdmin: 'soundboard.cloudAdmin',
     consent: 'soundboard.consent',
     dropMemory: 'soundboard.dropMemory',
     verifier: 'soundboard.pkceVerifier',
@@ -1782,6 +1814,10 @@
 
   /** Stille helsesjekk: oppdager en «død» spiller før noen trykker MÅL!. */
   async function healthCheck() {
+    if (usePlex() && useCloud()) {
+      if (document.visibilityState === 'visible' && (cloud.code || cloud.token)) await cloudEnsure(false);
+      return;
+    }
     if (usePlex()) {
       if (plexToken() && document.visibilityState === 'visible' && !busy && !(local.el && !local.el.paused) && !buf.playing) {
         if (!plexReady() || !(await plexPing(plex.server.base, plex.server.token))) await plexConnect(true);
@@ -2362,11 +2398,146 @@
     const data = await plexServer(path);
     return ((data && data.MediaContainer && data.MediaContainer.Metadata) || []).map(plexMapTrack).filter(Boolean);
   }
+  /* ---------- Skylagring (Cloudflare Worker + R2) ---------- */
+  let cloud = (() => { const c = store.get(LS.cloud, null); return c && typeof c === 'object' ? c : {}; })();
+  const saveCloud = () => store.set(LS.cloud, cloud);
+  // Besøkende bruker alltid skyen når den er satt opp. Admin bruker Plex når Plex er koblet til på enheten.
+  const useCloud = () => !!CLOUD_URL && !(isAdmin && plex.token);
+  const cloudReady = () => !!(cloud.token && Number(cloud.exp) * 1000 > Date.now() + 10 * 60 * 1000);
+  /** Bytter klubbkoden mot en tidsbegrenset økt. Gir true, 'feil' (feil kode) eller false (nett/server). */
+  async function cloudSession(code) {
+    try {
+      const res = await fetchT(CLOUD_URL + '/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) }, 10000);
+      if (res.status === 401) return 'feil';
+      if (res.status === 429) return 'mange';
+      if (!res.ok) return false;
+      const d = await res.json();
+      if (!d || typeof d.token !== 'string' || !/^\d{10}\.[A-Za-z0-9_-]{43}$/.test(d.token)) return false;
+      cloud = { code, token: d.token, exp: Number(d.exp) };
+      saveCloud();
+      return true;
+    } catch { return false; }
+  }
+  let cloudEnsuring = null;
+  function cloudEnsure(interactive) {
+    if (cloudReady()) return Promise.resolve(true);
+    if (cloudEnsuring) return cloudEnsuring;
+    cloudEnsuring = (async () => {
+      if (cloud.code) {
+        const r = await cloudSession(cloud.code);
+        if (r === true) { setStatus('on', 'Musikk klar'); return true; }
+        if (r === 'feil') { cloud = {}; saveCloud(); notify('Klubbkoden er endret. Skriv inn den nye koden.', 'warn', { key: 'cloud' }); }
+        else if (!interactive) { setStatus('off', 'Musikkserveren svarer ikke'); return false; }
+        else { notify('Får ikke kontakt med musikkserveren. Sjekk nettet, eller bruk sanger som er lastet ned på enheten.', 'error', { key: 'cloud' }); return false; }
+      }
+      setStatus('off', 'Klubbkode mangler');
+      if (interactive) openClubCode();
+      return false;
+    })();
+    cloudEnsuring.finally(() => { cloudEnsuring = null; }).catch(() => {});
+    return cloudEnsuring;
+  }
+  function openClubCode() {
+    if (!$('consent').hidden) return; // vilkårene først
+    if (!$('adminLogin').hidden || window.location.hash === '#admin') return; // admin på vei inn
+    $('clubCode').hidden = false;
+    document.body.classList.add('finder-open');
+    $('clubCodeErr').textContent = '';
+    setTimeout(() => $('clubCodeInput').focus(), 50);
+  }
+  function closeClubCode() {
+    $('clubCode').hidden = true;
+    if (!finder.active) document.body.classList.remove('finder-open');
+  }
+  async function submitClubCode(e) {
+    e.preventDefault();
+    const code = $('clubCodeInput').value.trim();
+    if (!code) return;
+    const btn = $('clubCodeBtn');
+    btn.disabled = true; $('clubCodeErr').textContent = '';
+    const r = await cloudSession(code);
+    btn.disabled = false;
+    if (r === true) {
+      $('clubCodeInput').value = '';
+      closeClubCode();
+      setStatus('on', 'Musikk klar');
+      notify('Musikken er låst opp på denne enheten.', 'success', { key: 'cloud', timeout: 4000 });
+      if (useBuf()) prepareNext('mal');
+      return;
+    }
+    $('clubCodeErr').textContent = r === 'feil' ? 'Feil klubbkode.' : r === 'mange' ? 'For mange forsøk. Vent ett minutt.' : 'Får ikke kontakt med musikkserveren. Sjekk nettet.';
+  }
+  function cloudStreamUrl(t) {
+    return `${CLOUD_URL}/t/${encodeURIComponent(t.plexKey)}?${new URLSearchParams({ s: cloud.token || '' })}`;
+  }
+  // Felles for begge lydkildene
+  const mediaReady = () => (useCloud() ? cloudReady() : plexReady());
+  const streamUrl = (t) => (useCloud() ? cloudStreamUrl(t) : plexStreamUrl(t));
+  const sourceName = () => (useCloud() ? 'musikkserveren' : 'Plex');
+
+  /* Admin: opplasting fra Plex til skyen */
+  const cloudAdminKey = () => { const v = $('cloudKey').value.trim(); if (v) store.set(LS.cloudAdmin, v); return v || store.get(LS.cloudAdmin, ''); };
+  async function cloudAdmin(path, opts = {}, ms = 15000) {
+    const key = cloudAdminKey();
+    if (!key) { const e = new Error('Skriv inn opplastingsnøkkelen først.'); e.status = 0; throw e; }
+    const res = await fetchT(CLOUD_URL + path, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + key } }, ms);
+    if (res.status === 401) { store.del(LS.cloudAdmin); const e = new Error('Feil opplastingsnøkkel.'); e.status = 401; throw e; }
+    if (!res.ok) { const e = new Error('Skyen svarte ' + res.status); e.status = res.status; throw e; }
+    return res.json();
+  }
+  const listPlexTracks = () => [...new Map(tracks.filter((t) => t.source === 'plex').map((t) => [t.plexKey, t])).values()];
+  async function cloudCheck() {
+    try {
+      const d = await cloudAdmin('/admin/list');
+      const have = new Set((d.keys || []).map((k) => k.key));
+      const list = listPlexTracks();
+      const missing = list.filter((t) => !have.has(String(t.plexKey)));
+      const extra = [...have].filter((k) => !list.some((t) => String(t.plexKey) === k)).length;
+      const mb = Math.round((d.keys || []).reduce((a, k) => a + (k.size || 0), 0) / 1e6);
+      $('cloudHint').textContent = `${list.length - missing.length} av ${list.length} sanger ligger i skyen (${mb} MB).` + (missing.length ? ` ${missing.length} mangler.` : ' Alt er oppe.') + (extra ? ` ${extra} filer i skyen er ikke i listen.` : '');
+      return missing;
+    } catch (e) { notify(e.message, 'error', { key: 'cloud' }); return null; }
+  }
+  const AUDIO_TYPES = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg', wav: 'audio/wav' };
+  let cloudUploading = false;
+  async function cloudUploadMissing() {
+    if (cloudUploading) return;
+    if (!plexReady() && !(await plexConnect(false))) { notify('Koble til Plex på denne enheten først – sangene hentes derfra.', 'error', { key: 'cloud' }); return; }
+    const missing = await cloudCheck();
+    if (!missing) return;
+    if (!missing.length) { notify('Alle sangene ligger allerede i skyen.', 'success', { key: 'cloud' }); return; }
+    cloudUploading = true;
+    const btn = $('cloudUploadBtn');
+    btn.disabled = true;
+    let done = 0, failed = 0;
+    const total = missing.length;
+    const work = async () => {
+      while (missing.length) {
+        const t = missing.shift();
+        try {
+          const res = await fetchT(plexStreamUrl(t), {}, 180000);
+          if (!res.ok) throw new Error('Plex ' + res.status);
+          const blob = await res.blob();
+          const ext = (String(t.partKey).match(/\.([a-z0-9]{2,5})$/i) || [])[1];
+          const type = /^audio\//.test(blob.type) ? blob.type : (AUDIO_TYPES[String(ext || '').toLowerCase()] || 'audio/mpeg');
+          await cloudAdmin('/admin/t/' + encodeURIComponent(t.plexKey), { method: 'PUT', headers: { 'Content-Type': type }, body: blob }, 300000);
+          done++;
+        } catch (e) { failed++; dbg('opplasting feilet: ' + (t.tittel || '') + ' ' + (e && e.message)); if (e && e.status === 401) { missing.length = 0; notify(e.message, 'error', { key: 'cloud' }); } }
+        btn.textContent = `Laster opp ${done + failed} av ${total} …`;
+      }
+    };
+    await Promise.all([work(), work()]);
+    btn.disabled = false; btn.textContent = 'Last opp manglende sanger';
+    cloudUploading = false;
+    await cloudCheck();
+    notify(failed ? `Lastet opp ${done} sanger, ${failed} feilet. Prøv igjen.` : `Ferdig – ${done} sanger lastet opp til skyen.`, failed ? 'warn' : 'success', { key: 'cloud', timeout: 8000 });
+  }
+
   function plexStreamUrl(t) {
     return `${plex.server.base}${t.partKey}?${new URLSearchParams({ 'X-Plex-Token': plex.server.token })}`;
   }
   function plexThumbUrl(t) {
-    if (!t || !t.thumb || !plexReady()) return null;
+    if (!t || !t.thumb || !plexReady() || useCloud()) return null;
     return `${plex.server.base}/photo/:/transcode?${new URLSearchParams({ width: '240', height: '240', minSize: '1', upscale: '1', url: t.thumb, 'X-Plex-Token': plex.server.token })}`;
   }
 
@@ -2465,7 +2636,7 @@
     el.addEventListener('timeupdate', () => { if (el === local.el) onLocalState(false); });
     el.addEventListener('error', () => {
       if (el === local.el && !local.trying && local.track && el.getAttribute('src') && !el.getAttribute('src').startsWith('blob:')) {
-        notify('Lydfilen fra Plex stoppet (' + mediaErrorText(el) + '). Sjekk at PC-en med Plex er på og har nett.', 'error', { key: 'play' });
+        notify('Lydfilen stoppet (' + mediaErrorText(el) + '). ' + (useCloud() ? 'Sjekk nettet.' : 'Sjekk at PC-en med Plex er på og har nett.'), 'error', { key: 'play' });
       }
     });
     return el;
@@ -2695,7 +2866,10 @@
     let cachedUrl = null;
     if (useBuf() && buf.cache.has(track.plexKey)) cachedUrl = 'buffer';
     else { try { cachedUrl = await audioCacheUrl(track); } catch { cachedUrl = null; } }
-    if (!cachedUrl && !plexReady()) {
+    if (!cachedUrl && useCloud() && !cloudReady()) {
+      if (!(await cloudEnsure(true))) return false;
+    }
+    if (!cachedUrl && !useCloud() && !plexReady()) {
       const ok = plexToken() ? await plexConnect(false) : false;
       if (!ok) {
         notify(plexToken()
@@ -2730,7 +2904,8 @@
         bufStartAt(ab, startSec);
       } catch (e) {
         dbg('feil (buffer): ' + (e && (e.name || e.message)));
-        notify('Kunne ikke spille sangen (' + ((e && e.message) || 'ukjent feil') + '). Sjekk at PC-en med Plex er på og har nett, eller last ned sangene til enheten.', 'error', { key: 'play' });
+        const em = (e && e.message) || 'ukjent feil';
+        notify(/skyen|økten/.test(em) ? em.charAt(0).toUpperCase() + em.slice(1) + '.' : 'Kunne ikke spille sangen (' + em + '). ' + (useCloud() ? 'Sjekk nettet' : 'Sjekk at PC-en med Plex er på og har nett') + ', eller last ned sangene til enheten.', 'error', { key: 'play' });
         return false;
       }
       dbg('spiller (buffer-motor)');
@@ -2740,7 +2915,7 @@
       return true;
     }
     // Nedlastet sang brukes først; ellers strømmes den fra Plex
-    const url = cachedUrl || plexStreamUrl(track);
+    const url = cachedUrl || streamUrl(track);
     local.track = track;
     const startSec = Math.max(0, (track.dropMs || 0) / 1000);
     const tryPlay = (el) => new Promise((resolve, reject) => {
@@ -2774,9 +2949,20 @@
     local.trying = false;
     dbg(err ? 'feil: ' + (err.name || '') + ' ' + (err.message || '') : 'spiller (' + (local.el === local.elWA ? 'Web Audio' : 'enkel') + ')');
     if (err) {
+      let why = '';
+      if (useCloud() && err.name !== 'NotAllowedError' && !cachedUrl) {
+        // Finn ut hvorfor skyen sa nei (en <audio>-feil sier ikke statuskoden)
+        try {
+          const r = await fetchT(streamUrl(track), { method: 'HEAD' }, 6000);
+          if (r.status === 404) why = 'Sangen er ikke lastet opp til skyen ennå. Administrator må laste den opp.';
+          else if (r.status === 401) { cloud.token = null; saveCloud(); why = 'Økten utløp. Trykk på knappen igjen.'; }
+        } catch { /* ingen nett */ }
+      }
       const msg = err.name === 'NotAllowedError'
         ? 'Nettleseren blokkerte lyden. Trykk én gang på skjermen og prøv igjen.'
-        : `Kunne ikke spille sangen fra Plex (${err.message || err.name}). Sjekk at PC-en med Plex er på og har nett.`;
+        : why || (useCloud()
+          ? `Kunne ikke spille sangen (${err.message || err.name}). Sjekk nettet, eller last ned sangene til enheten før kampen.`
+          : `Kunne ikke spille sangen fra Plex (${err.message || err.name}). Sjekk at PC-en med Plex er på og har nett.`);
       notify(msg, 'error', { key: 'play' });
       return false;
     }
@@ -2806,8 +2992,10 @@
       const r = await c.match(cacheKey(t));
       if (r) return r.arrayBuffer();
     }
-    const res = await fetchT(plexStreamUrl(t), {}, 60000);
-    if (!res.ok) throw new Error('Plex svarte ' + res.status);
+    const res = await fetchT(streamUrl(t), {}, 60000);
+    if (res.status === 404 && useCloud()) throw new Error('sangen er ikke lastet opp til skyen ennå');
+    if (res.status === 401 && useCloud()) { cloud.token = null; saveCloud(); throw new Error('økten utløp – prøv igjen'); }
+    if (!res.ok) throw new Error(sourceName() + ' svarte ' + res.status);
     return res.arrayBuffer();
   }
   async function cachedKeys() {
@@ -2842,7 +3030,7 @@
   let prepping = false;
   async function prepareForMatch() {
     if (prepping) return;
-    if (!plexReady() && !(await plexConnect(false))) return;
+    if (useCloud() ? !(await cloudEnsure(true)) : (!plexReady() && !(await plexConnect(false)))) return;
     if (!('caches' in window)) { notify('Denne nettleseren kan ikke lagre lydfiler lokalt.', 'error', { key: 'prep' }); return; }
     prepping = true;
     const btns = [$('prepBtn'), $('syncBtn')].filter(Boolean);
@@ -2859,7 +3047,7 @@
       while (todo.length) {
         const t = todo.shift();
         try {
-          const res = await fetchT(plexStreamUrl(t), {}, 120000);
+          const res = await fetchT(streamUrl(t), {}, 120000);
           if (!res.ok) throw new Error(String(res.status));
           await c.put(cacheKey(t), res);
           done++;
@@ -2872,7 +3060,7 @@
     $('prepBtn').textContent = 'Gjør klar til kamp';
     prepping = false;
     updatePrepHint();
-    notify(failed ? `Lastet ned ${done} sanger, ${failed} feilet. Prøv igjen når Plex-serveren svarer.` : total ? `Ferdig – ${done} sanger lagret på enheten. Musikken virker nå også uten nett.` : 'Alle sangene er allerede lagret på enheten.', failed ? 'warn' : 'success', { key: 'prep', timeout: 8000 });
+    notify(failed ? `Lastet ned ${done} sanger, ${failed} feilet. Prøv igjen når ${sourceName()} svarer.` : total ? `Ferdig – ${done} sanger lagret på enheten. Musikken virker nå også uten nett.` : 'Alle sangene er allerede lagret på enheten.', failed ? 'warn' : 'success', { key: 'prep', timeout: 8000 });
   }
 
   /* ---------- Automatisk dropp-forslag (analyse av lyden) ---------- */
@@ -4177,6 +4365,7 @@
         st(local.elWA, 'WA   '), st(local.elPlain, 'enkel'),
         `lydøkt: ${navigator.audioSession ? navigator.audioSession.type : 'n/a'} · stille løkke: ${keepAliveEl ? (keepAliveEl.paused ? 'AV' : 'på') : '-'}`,
         `autostopp: ${autoStopAt ? Math.max(0, Math.round((autoStopAt - Date.now()) / 100) / 10) + ' s' : '-'} · fading=${isFading} · timer=${autoStopTimer ? 'ja' : 'nei'}`,
+        `sky: ${CLOUD_URL ? (useCloud() ? (cloudReady() ? 'økt ok' : cloud.code ? 'kode lagret, ingen økt' : 'mangler kode') : 'av (admin bruker Plex)') : 'ikke satt opp'}`,
         `plex: ${plexReady() ? plex.server.name + (plex.server.relay ? ' (relé)' : plex.server.local ? ' (lokal)' : ' (fjern)') : 'ikke tilkoblet'}`,
         `synlig: ${document.visibilityState} · ${navigator.userAgent.slice(0, 90)}`,
         '— logg —', ...dbgLog
@@ -4337,6 +4526,7 @@
       if (!$('consentChk').checked) return;
       store.set(LS.consent, { version: TERMS_VERSION, at: new Date().toISOString() });
       closeLegal();
+      if (useCloud() && !cloud.code && !cloudReady()) setTimeout(openClubCode, 200);
     });
     $('docCloseBtn').addEventListener('click', closeLegal);
     $('openTerms').addEventListener('click', (e) => { e.preventDefault(); showLegal(hasConsent() ? 'read' : 'consent', 'terms'); });
@@ -4418,6 +4608,11 @@
       window.location.reload();
     });
     $('publishBtn').addEventListener('click', publishList);
+    document.body.classList.toggle('cloud-on', !!CLOUD_URL);
+    $('clubCodeForm').addEventListener('submit', submitClubCode);
+    $('clubCodeClose').addEventListener('click', closeClubCode);
+    $('cloudCheckBtn').addEventListener('click', cloudCheck);
+    $('cloudUploadBtn').addEventListener('click', cloudUploadMissing);
     $('newPassBtn').addEventListener('click', () => { makeAdminHash().catch(() => notify('Kunne ikke lage passord-hash i denne nettleseren.', 'error', { key: 'pw' })); });
     $('goalLenMinus').addEventListener('click', () => setGoalLen(settings.autoStopSek - 1));
     $('goalLenPlus').addEventListener('click', () => setGoalLen(settings.autoStopSek + 1));
@@ -4565,7 +4760,7 @@
     // Tastatursnarveier
     document.addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (!$('consent').hidden || !$('adminLogin').hidden) return; // ingen snarveier i dialoger
+      if (!$('consent').hidden || !$('adminLogin').hidden || !$('clubCode').hidden) return; // ingen snarveier i dialoger
       const isSpace = e.code === 'Space' || e.key === ' ';
       const k = (e.key || '').toLowerCase();
       if (finder.active) {
@@ -4644,7 +4839,11 @@
       else { tracks = []; renderAll(); notify('Ingen sanger er publisert ennå.', 'info', { key: 'fixed', timeout: 0 }); }
       updatePrepHint();
       if (useBuf()) setTimeout(() => { try { bufEnsureCtx(); } catch { /* ignorer */ } prepareNext('mal'); }, 2500);
-      if (plexToken()) {
+      if (useCloud()) {
+        const ok = await cloudEnsure(false);
+        if (ok) setStatus('on', 'Musikk klar');
+        else if (!cloud.code) openClubCode();
+      } else if (plexToken()) {
         const ok = await plexConnect(true);
         if (!ok) notify('Musikkserveren er ikke tilgjengelig akkurat nå. Prøv igjen om litt.', 'error', { key: 'plex' });
       } else if (data) {

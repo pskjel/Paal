@@ -1,0 +1,12 @@
+{
+  "name": "kampdj-sky",
+  "private": true,
+  "description": "KampDJ skylagring: Cloudflare Worker + R2",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.169.1"
+  }
+}
