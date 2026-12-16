@@ -1,0 +1,6 @@
+# GitHub Pages: ikke publiser interne filer på kampdj.no
+exclude:
+  - README.md
+  - tools
+  - soundboard-sanger-2026-11-23.json
+  - _config.yml
