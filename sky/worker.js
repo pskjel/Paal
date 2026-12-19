@@ -40,8 +40,10 @@ export default {
 };
 
 async function handle(request, env) {
-  for (const name of ['CLUB_CODE', 'UPLOAD_KEY', 'SIGNING_KEY']) {
-    if (!env[name] || String(env[name]).trim().length < 12) return json(500, { error: `${name} mangler eller er for kort (minst 12 tegn)` }, {});
+  // Klubbkoden kan være kort (f.eks. 4-sifret PIN i testfasen). Nøklene må være lange.
+  const MIN_LEN = { CLUB_CODE: 4, UPLOAD_KEY: 12, SIGNING_KEY: 12 };
+  for (const name of Object.keys(MIN_LEN)) {
+    if (!env[name] || String(env[name]).trim().length < MIN_LEN[name]) return json(500, { error: `${name} mangler eller er for kort (minst ${MIN_LEN[name]} tegn)` }, {});
   }
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');

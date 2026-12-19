@@ -40,7 +40,7 @@ Du trenger [Node.js LTS](https://nodejs.org) og en gratis konto på [cloudflare.
    npx wrangler secret put UPLOAD_KEY    # nøkkel nr. 2 fra steg 5
    npx wrangler secret put CLUB_CODE     # klubbkoden foreldrene skal bruke
    ```
-   Klubbkoden må være minst 12 tegn, og store og små bokstaver regnes som like. Bruk gjerne 3–4 ord, for eksempel `blå-hall-målgaloppen`.
+   Klubbkoden må være minst 4 tegn, og store og små bokstaver regnes som like. En 4-sifret PIN holder i en testfase. Til vanlig bruk bør den være lengre, for eksempel 3–4 ord som `blå-hall-målgaloppen`, siden en kort kode kan gjettes.
 7. **Publiser:**
    ```
    npx wrangler deploy
