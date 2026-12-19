@@ -41,7 +41,7 @@ export default {
 
 async function handle(request, env) {
   for (const name of ['CLUB_CODE', 'UPLOAD_KEY', 'SIGNING_KEY']) {
-    if (!env[name] || String(env[name]).length < 12) return json(500, { error: `${name} mangler eller er for kort` }, {});
+    if (!env[name] || String(env[name]).trim().length < 12) return json(500, { error: `${name} mangler eller er for kort (minst 12 tegn)` }, {});
   }
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
@@ -89,7 +89,7 @@ async function handle(request, env) {
   if (path.startsWith('/admin/')) {
     const auth = request.headers.get('Authorization') || '';
     const given = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-    if (!given || !(await sameSecret(given, String(env.UPLOAD_KEY)))) {
+    if (!given || !(await sameSecret(given, String(env.UPLOAD_KEY).trim()))) {
       await new Promise((r) => setTimeout(r, 600));
       return json(401, { error: 'feil opplastingsnøkkel' }, cors);
     }
