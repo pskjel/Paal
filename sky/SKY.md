@@ -84,5 +84,5 @@ Du trenger [Node.js LTS](https://nodejs.org) og en gratis konto på [cloudflare.
   - `GET /t/<plexKey>?s=<økt>` gir lydfilen, med støtte for Range.
   - `/admin/*` krever `Authorization: Bearer <UPLOAD_KEY>`.
 - `wrangler.toml` – navn, bøtte, tillatte opprinnelser (`ALLOWED_ORIGINS`) og rate-limiting.
-- Filene lagres som `t/<plexKey>` med riktig lydtype. Workeren godtar bare `audio/*` (maks 80 MB per fil).
+- Filene lagres som `t/<plexKey>` med riktig lydtype. Workeren godtar bare `audio/*` (maks 95 MB per fil).
 - Lokal test: lag `sky/.dev.vars` med de tre hemmelighetene og `ALLOWED_ORIGINS`, og kjør `npx wrangler dev`.

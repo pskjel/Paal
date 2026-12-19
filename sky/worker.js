@@ -18,7 +18,7 @@
 
 const KEY_RE = /^\d{1,12}$/;
 const TOKEN_TTL_SEC = 24 * 60 * 60;
-const MAX_UPLOAD_BYTES = 80 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // Cloudflare tillater maks 100 MB per forespørsel
 const enc = new TextEncoder();
 
 const SECURITY_HEADERS = {

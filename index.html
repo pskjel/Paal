@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LcTGV0QunXqUkhVWH0+9xgdQNuJBHaCOHGz8huIRVoQ=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-pUhsEdDxmVknHqz0napY1myw9MrYDYZRVJ9FiL6s1F8=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -1229,7 +1229,7 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-19.3';
+  const APP_VERSION = '2026-12-20.1';
   // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
   // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
@@ -1599,7 +1599,13 @@
   const activePlaylist = () => playlists.find((p) => p.id === activeList) || null;
   const inPlaylist = (pl, t) => pl.sanger.includes(memberKey(t));
   /** Sangene som spilleren bruker: kategori + valgt spilleliste. */
-  const playTracksIn = (cat) => { const pl = activePlaylist(); return pl ? tracksIn(cat).filter((t) => inPlaylist(pl, t)) : tracksIn(cat); };
+  // Har listen ingen sanger i en kategori (f.eks. Pause), brukes alle sangene i den kategorien.
+  const playTracksIn = (cat) => {
+    const all = tracksIn(cat), pl = activePlaylist();
+    if (!pl) return all;
+    const mine = all.filter((t) => inPlaylist(pl, t));
+    return mine.length ? mine : all;
+  };
   /** Spillelistene med bare sanger som finnes i listen (til publisering/eksport). */
   function playlistsFor(list) {
     const have = new Set(list.map(memberKey));
