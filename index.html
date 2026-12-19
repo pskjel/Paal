@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rpHwpxDERQ4U6zgkw2NkCG7MRL80KAFm9FQkQdfEfHA=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jVYdNH2U4yAYbH36+6EOyxFI/ygdVc3JlpxGXzNQGJ0=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -469,6 +469,23 @@
   body.src-plex .spotify-only { display: none !important; }
   body:not(.src-plex) .plex-only { display: none !important; }
   body:not(.cloud-on) .cloud-only { display: none !important; }
+  /* Spillelister */
+  .list-pick { display: flex; align-items: center; gap: 14px; margin: 0 0 18px; min-width: 0; }
+  .list-pick .eyebrow { flex: none; }
+  .lp-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; min-width: 0; }
+  .lp-chips::-webkit-scrollbar { display: none; }
+  .lp-chip { flex: none; min-height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.03); color: var(--text2); font-size: .86rem; font-weight: 600; white-space: nowrap; }
+  .lp-chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+  .pl-list { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-direction: column; gap: 8px; }
+  .pl-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); }
+  .pl-row.editing { border-color: #4A3F2A; background: #1A1813; }
+  .pl-row input { flex: 1 1 180px; min-width: 0; }
+  .pl-cnt { flex: none; }
+  .pl-row .acts, .pl-banner .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pl-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: #1A1813; border: 1px solid #4A3F2A; color: var(--gold); font-weight: 600; font-size: .9rem; }
+  .pl-cb { width: 20px; height: 20px; accent-color: var(--gold); cursor: pointer; }
+  .trk.in-pl { background: rgba(212,176,114,.06); }
+  @media (max-width: 760px) { .list-pick { margin: 0 0 12px; gap: 10px; } .lp-chip { min-height: 34px; padding: 0 13px; font-size: .8rem; } }
   #sourceSeg button[aria-pressed="true"] { background: var(--gold); color: var(--gold-ink); }
   #fnAccept { width: 100%; border-color: #4A3F2A; color: var(--gold); }
 
@@ -759,6 +776,11 @@
   </details>
 
   <!-- ===== Hovedkontroller ===== -->
+  <div class="list-pick app-only" id="listPick" hidden>
+    <span class="eyebrow">Spilleliste</span>
+    <div class="lp-chips" id="listChips" role="group" aria-label="Velg spilleliste"></div>
+  </div>
+
   <section class="grid app-only">
     <div class="controls">
       <button id="goalBtn" class="bigbtn" type="button" aria-keyshortcuts="Space M" aria-label="Mål – spill målmusikk">
@@ -865,6 +887,16 @@
       <label class="chk"><input type="checkbox" id="sFade"> Myk fade ut de siste 1,5 sek før auto-stopp (av = brå kutt)</label>
       <label class="chk"><input type="checkbox" id="sPauseNext"> PAUSE spiller neste sang automatisk når en sang er ferdig</label>
       <div class="hint">Auto-stopp gjelder bare MÅL-sanger (0 = av). Volum er prosent av hovedvolumet. Lagres automatisk.</div>
+
+      <div class="section">
+        <h3>Spillelister</h3>
+        <div class="row">
+          <input class="grow" id="plNewName" type="text" maxlength="40" placeholder="Navn på ny spilleliste, f.eks. «Senior» eller «Cup»">
+          <button class="btn primary" id="plNewBtn" type="button">Opprett</button>
+        </div>
+        <ul class="pl-list" id="plList"></ul>
+        <div class="hint">En spilleliste er et utvalg av sangene under. Trykk «Velg sanger» og huk av i låtlisten. Mål, Timeout og Pause virker som før innenfor listen. Den som spiller velger liste øverst på siden.</div>
+      </div>
 
       <div class="section">
         <h3>Kategori</h3>
@@ -1193,7 +1225,7 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-19.1';
+  const APP_VERSION = '2026-12-19.2';
   // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
   // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
@@ -1236,6 +1268,8 @@
     clientId: 'soundboard.clientId',
     tokens: 'soundboard.tokens',
     tracks: 'soundboard.tracks',
+    playlists: 'soundboard.playlists',
+    activeList: 'soundboard.activeList',
     played: 'soundboard.played',
     volume: 'soundboard.volume',
     settings: 'soundboard.settings',
@@ -1529,6 +1563,36 @@
   function savePlayed() { store.set(LS.played, played); }
   function saveSettings() { store.set(LS.settings, settings); }
   const tracksIn = (cat) => tracks.filter((t) => t.kategori === cat && (t.source || 'spotify') === source);
+
+  /* ---------- Spillelister (navngitte utvalg av sangene) ---------- */
+  // Medlemskap lagres på sangens faste nøkkel (Plex-nummer / Spotify-URI), så det overlever ny import.
+  const memberKey = (t) => (t.source === 'plex' ? 'p:' + t.plexKey : 's:' + t.spotifyUri);
+  function sanitizePlaylists(raw) {
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set();
+    return raw.slice(0, 30).map((p) => {
+      if (!p || typeof p !== 'object') return null;
+      const navn = String(p.navn || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      let id = typeof p.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(p.id) ? p.id : newId();
+      if (!navn) return null;
+      if (seen.has(id)) id = newId();
+      seen.add(id);
+      const keys = Array.isArray(p.sanger) ? p.sanger : [];
+      return { id, navn, sanger: [...new Set(keys.filter((k) => typeof k === 'string' && /^(p:\d{1,12}|s:spotify:track:[A-Za-z0-9]{22})$/.test(k)))].slice(0, 2000) };
+    }).filter(Boolean);
+  }
+  let playlists = isAdmin ? sanitizePlaylists(store.get(LS.playlists, [])) : [];
+  let activeList = (() => { const v = store.get(LS.activeList, ''); return typeof v === 'string' ? v : ''; })();
+  function savePlaylists() { if (isAdmin) store.set(LS.playlists, playlists); }
+  const activePlaylist = () => playlists.find((p) => p.id === activeList) || null;
+  const inPlaylist = (pl, t) => pl.sanger.includes(memberKey(t));
+  /** Sangene som spilleren bruker: kategori + valgt spilleliste. */
+  const playTracksIn = (cat) => { const pl = activePlaylist(); return pl ? tracksIn(cat).filter((t) => inPlaylist(pl, t)) : tracksIn(cat); };
+  /** Spillelistene med bare sanger som finnes i listen (til publisering/eksport). */
+  function playlistsFor(list) {
+    const have = new Set(list.map(memberKey));
+    return playlists.map((p) => ({ id: p.id, navn: p.navn, sanger: p.sanger.filter((k) => have.has(k)) }));
+  }
   const effectiveVolume = () => (masterVolume / 100) * volFactor;
 
   /* =====================================================================
@@ -3479,7 +3543,7 @@
   }
 
   function usableTracks(cat) {
-    const all = tracksIn(cat);
+    const all = playTracksIn(cat);
     const ok = all.filter((t) => !invalidIds.has(t.id));
     return ok.length ? ok : all;
   }
@@ -3517,7 +3581,8 @@
   async function playCategory(cat, auto = false) {
     const btn = $(CATS[cat].btn);
     if (busy) return;
-    if (!tracksIn(cat).length) {
+    if (!playTracksIn(cat).length) {
+      if (activePlaylist() && tracksIn(cat).length) { notify(`Spillelisten «${activePlaylist().navn}» har ingen ${CATS[cat].navn.toLowerCase()}-sanger.`, 'warn', { key: 'play' }); return; }
       notify(`Ingen sanger i «${CATS[cat].navn}». Legg til sanger eller en spilleliste under «Administrer sanger og spillelister».`, 'warn', { key: 'play' });
       setAdminCat(cat);
       $('adminPanel').open = true;
@@ -3867,7 +3932,7 @@
     $('npDur').textContent = fmtMs(ls.duration);
   }
 
-  function renderSeg(containerId, active, onPick) {
+  function renderSeg(containerId, active, onPick, countFn = tracksIn) {
     const box = $(containerId);
     box.textContent = '';
     CAT_KEYS.forEach((k) => {
@@ -3875,15 +3940,43 @@
       b.type = 'button';
       b.setAttribute('aria-pressed', String(k === active));
       b.textContent = CATS[k].navn;
-      const c = document.createElement('span'); c.className = 'c'; c.textContent = `(${tracksIn(k).length})`;
+      const c = document.createElement('span'); c.className = 'c'; c.textContent = `(${countFn(k).length})`;
       b.appendChild(c);
       b.addEventListener('click', () => onPick(k));
       box.appendChild(b);
     });
   }
 
+  function renderListPick() {
+    const box = $('listPick');
+    if (!box) return;
+    box.hidden = !playlists.length;
+    const chips = $('listChips');
+    chips.textContent = '';
+    if (!playlists.length) return;
+    const cur = activePlaylist() ? activeList : '';
+    [{ id: '', navn: 'Alle sanger' }, ...playlists].forEach((p) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'lp-chip';
+      b.setAttribute('aria-pressed', String(p.id === cur));
+      b.textContent = p.navn;
+      b.addEventListener('click', () => selectPlaylist(p.id));
+      chips.appendChild(b);
+    });
+  }
+  function selectPlaylist(id) {
+    activeList = id;
+    store.set(LS.activeList, id);
+    Object.keys(preselected).forEach((k) => delete preselected[k]);
+    renderRound(); renderButtons();
+    if (useBuf()) prepareNext('mal');
+    const pl = activePlaylist();
+    notify(pl ? `Spilleliste: ${pl.navn} (${CAT_KEYS.map((k) => `${CATS[k].navn} ${playTracksIn(k).length}`).join(' · ')})` : 'Alle sanger', 'info', { key: 'listpick', timeout: 3000 });
+  }
+
   function renderRound() {
-    renderSeg('roundTabs', roundCat, (k) => { roundCat = k; renderRound(); });
+    renderSeg('roundTabs', roundCat, (k) => { roundCat = k; renderRound(); }, playTracksIn);
+    renderListPick();
     const cat = roundCat;
     const usable = usableTracks(cat);
     const remaining = usable.filter((t) => !played[cat].includes(t.id));
@@ -3897,7 +3990,7 @@
     const chips = $('roundChips');
     chips.textContent = '';
     const currentId = nowPlaying && nowPlaying.mode === cat ? nowPlaying.track.id : null;
-    const list = tracksIn(cat);
+    const list = playTracksIn(cat);
     const ordered = [...list].sort((a, b) => (played[cat].includes(a.id) ? 1 : 0) - (played[cat].includes(b.id) ? 1 : 0));
     ordered.forEach((t) => {
       const c = document.createElement('span');
@@ -3926,7 +4019,62 @@
     renderTrackList();
   }
 
+  let editList = null; // spillelisten admin velger sanger til
+  function renderPlaylistAdmin() {
+    const ul = $('plList');
+    if (!ul) return;
+    ul.textContent = '';
+    if (!playlists.length) { const li = document.createElement('li'); li.className = 'muted small'; li.textContent = 'Ingen spillelister ennå.'; ul.appendChild(li); return; }
+    playlists.forEach((p) => {
+      const li = document.createElement('li');
+      li.className = 'pl-row' + (p.id === editList ? ' editing' : '');
+      const name = document.createElement('input');
+      name.type = 'text'; name.maxLength = 40; name.value = p.navn; name.setAttribute('aria-label', 'Navn på spilleliste');
+      name.addEventListener('change', () => {
+        const v = name.value.replace(/\s+/g, ' ').trim().slice(0, 40);
+        if (!v) { name.value = p.navn; return; }
+        p.navn = v; savePlaylists(); renderListPick(); renderTrackList();
+      });
+      const have = new Set(tracks.map(memberKey));
+      const cnt = document.createElement('span'); cnt.className = 'muted small pl-cnt';
+      const n = p.sanger.filter((k) => have.has(k)).length;
+      cnt.textContent = `${n} ${n === 1 ? 'sang' : 'sanger'}`;
+      const acts = document.createElement('div'); acts.className = 'acts';
+      acts.append(
+        mkBtn(p.id === editList ? 'Ferdig' : 'Velg sanger', 'btn sm' + (p.id === editList ? ' primary' : ''), () => { editList = editList === p.id ? null : p.id; renderTrackList(); if (editList) $('trackList').scrollIntoView({ behavior: 'smooth', block: 'start' }); }),
+        mkBtn('Slett', 'btn sm danger', () => {
+          if (!confirm(`Slette spillelisten «${p.navn}»? Sangene blir liggende.`)) return;
+          playlists = playlists.filter((x) => x.id !== p.id);
+          if (editList === p.id) editList = null;
+          if (activeList === p.id) selectPlaylist('');
+          savePlaylists(); renderTrackList(); renderListPick();
+        })
+      );
+      li.append(name, cnt, acts);
+      ul.appendChild(li);
+    });
+  }
+  function createPlaylist() {
+    const v = $('plNewName').value.replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!v) { $('plNewName').focus(); return; }
+    if (playlists.length >= 30) { notify('Maks 30 spillelister.', 'warn', { key: 'pl' }); return; }
+    if (playlists.some((p) => p.navn.toLowerCase() === v.toLowerCase())) { notify(`Det finnes allerede en spilleliste som heter «${v}».`, 'warn', { key: 'pl' }); return; }
+    const pl = { id: newId(), navn: v, sanger: [] };
+    playlists.push(pl);
+    editList = pl.id;
+    $('plNewName').value = '';
+    savePlaylists(); renderTrackList(); renderListPick();
+    notify(`Spillelisten «${v}» er opprettet. Huk av sangene som skal være med i låtlisten under.`, 'success', { key: 'pl', timeout: 6000 });
+  }
+  function togglePlaylistTrack(pl, t, on) {
+    const k = memberKey(t);
+    pl.sanger = pl.sanger.filter((x) => x !== k);
+    if (on) pl.sanger.push(k);
+    savePlaylists();
+  }
+
   function renderTrackList() {
+    renderPlaylistAdmin();
     renderSeg('adminTabs', adminCat, setAdminCat);
     const navn = CATS[adminCat].navn;
     $('listTitle').textContent = `Låtliste – ${navn}`;
@@ -3941,6 +4089,21 @@
     const ul = $('trackList');
     ul.textContent = '';
     const list = tracksIn(adminCat);
+    const epl = playlists.find((p) => p.id === editList) || null;
+    if (epl && list.length) {
+      const li = document.createElement('li'); li.className = 'pl-banner';
+      const txt = document.createElement('span');
+      const inCat = list.filter((t) => inPlaylist(epl, t)).length;
+      txt.textContent = `Velger sanger til «${epl.navn}»: ${inCat} av ${list.length} i ${navn}`;
+      const acts = document.createElement('div'); acts.className = 'acts';
+      acts.append(
+        mkBtn('Velg alle', 'btn sm', () => { list.forEach((t) => togglePlaylistTrack(epl, t, true)); renderTrackList(); }),
+        mkBtn('Fjern alle', 'btn sm', () => { list.forEach((t) => togglePlaylistTrack(epl, t, false)); renderTrackList(); }),
+        mkBtn('Ferdig', 'btn sm primary', () => { editList = null; renderTrackList(); })
+      );
+      li.append(txt, acts);
+      ul.appendChild(li);
+    }
     if (!list.length) {
       const li = document.createElement('li'); li.className = 'empty';
       li.textContent = `Ingen sanger i «${navn}» ennå. Lim inn en spilleliste eller en enkeltsang over, eller importer en JSON-fil.`;
@@ -3951,6 +4114,15 @@
       const li = document.createElement('li');
       li.className = 'trk' + (t.id === editingId ? ' editing' : '');
       const n = document.createElement('div'); n.className = 'n'; n.textContent = i + 1;
+      if (epl) {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.className = 'pl-cb'; cb.checked = inPlaylist(epl, t);
+        cb.setAttribute('aria-label', `Med i «${epl.navn}»: ${t.tittel}`);
+        cb.addEventListener('change', () => { togglePlaylistTrack(epl, t, cb.checked); renderPlaylistAdmin(); const b = ul.querySelector('.pl-banner span'); if (b) b.textContent = `Velger sanger til «${epl.navn}»: ${list.filter((x) => inPlaylist(epl, x)).length} av ${list.length} i ${navn}`; });
+        n.textContent = ''; n.appendChild(cb);
+        li.classList.toggle('in-pl', cb.checked);
+        cb.addEventListener('change', () => li.classList.toggle('in-pl', cb.checked));
+      }
       const info = document.createElement('div');
       const tt = document.createElement('div'); tt.className = 't'; tt.textContent = t.tittel;
       const aa = document.createElement('div'); aa.className = 'a'; aa.textContent = t.artist || '—';
@@ -4220,6 +4392,7 @@
       versjon: 2,
       eksportert: new Date().toISOString(),
       innstillinger: settings,
+      spillelister: playlistsFor(tracks),
       tracks: tracks.map((t) => t.source === 'plex'
         ? { id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource }
         : { id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, spotifyUri: t.spotifyUri, dropMs: t.dropMs, dropSource: t.dropSource })
@@ -4247,6 +4420,7 @@
       const hasSettings = data && !Array.isArray(data) && data.innstillinger && typeof data.innstillinger === 'object';
       if (!confirm(`Importere ${imported.length} sanger fra «${file.name}»${hasSettings ? ' (inkl. innstillinger)' : ''}?\nDette erstatter dagens liste på ${tracks.length} sanger.`)) return;
       tracks = imported;
+      if (data && Array.isArray(data.spillelister)) { playlists = sanitizePlaylists(data.spillelister); editList = null; savePlaylists(); renderListPick(); }
       played = emptyPlayed();
       invalidIds.clear();
       if (hasSettings) { settings = sanitizeSettings(data.innstillinger); saveSettings(); renderSettings(); }
@@ -4604,6 +4778,7 @@
       settings = sanitizeSettings({ ...settings, ...data.innstillinger, vol: { ...settings.vol, ...(data.innstillinger.vol || {}) } });
     }
     publicPlexToken = typeof data.plexToken === 'string' ? data.plexToken : '';
+    playlists = sanitizePlaylists(data.spillelister);
     played = loadPlayed();
     renderAll();
   }
@@ -4619,7 +4794,8 @@
     const payload = {
       app: 'kampdj', versjon: 3, publisert: new Date().toISOString(), kilde: 'plex',
       innstillinger: { autoStopSek: settings.autoStopSek, autoStopFade: settings.autoStopFade, pauseAutoNext: settings.pauseAutoNext, vol: settings.vol },
-      tracks: list.map((t) => ({ id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource }))
+      tracks: list.map((t) => ({ id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource })),
+      spillelister: playlistsFor(list)
     };
     if ($('pubShare').checked) {
       if (!plex.token) { notify('Koble til Plex på denne enheten først (Oppsett → Koble til Plex).', 'error', { key: 'publish' }); return; }
@@ -4650,6 +4826,7 @@
     if (!confirm(`Erstatte Plex-sangene i redigeringslisten med den publiserte listen (${data.tracks.length} sanger)?`)) return;
     const fixedTracks = dedupeIds(data.tracks.map((t) => normalizeTrack(t)).filter(Boolean));
     tracks = tracks.filter((t) => t.source !== 'plex').concat(fixedTracks);
+    if (Array.isArray(data.spillelister)) { playlists = sanitizePlaylists(data.spillelister); editList = null; savePlaylists(); }
     if (data.innstillinger) { settings = sanitizeSettings({ ...settings, ...data.innstillinger }); saveSettings(); renderSettings(); }
     played = emptyPlayed(); savePlayed();
     saveTracks(); resetForm(); renderAll();
@@ -4781,6 +4958,8 @@
       window.location.reload();
     });
     $('publishBtn').addEventListener('click', publishList);
+    $('plNewBtn').addEventListener('click', createPlaylist);
+    $('plNewName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); createPlaylist(); } });
     document.body.classList.toggle('cloud-on', !!CLOUD_URL);
     $('clubCodeForm').addEventListener('submit', submitClubCode);
     $('clubCodeClose').addEventListener('click', closeClubCode);
@@ -5039,6 +5218,7 @@
         const pub = dedupeIds(d.tracks.map((t) => normalizeTrack(t)).filter(Boolean)).filter((t) => t.source === 'plex');
         if (pub.length) {
           tracks = tracks.filter((t) => t.source !== 'plex').concat(pub);
+          if (!playlists.length && Array.isArray(d.spillelister)) { playlists = sanitizePlaylists(d.spillelister); savePlaylists(); }
           played = loadPlayed();
           saveTracks();
           renderAll();
