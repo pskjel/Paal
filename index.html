@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-qyryqn+nEfZOIrNIRAm96f+wUSaootwi+fRcZTiceKk=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-rpHwpxDERQ4U6zgkw2NkCG7MRL80KAFm9FQkQdfEfHA=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -404,6 +404,16 @@
   .fn-scrub .mk.sug { background: var(--gold); opacity: .9; }
   .fn-legend { display: flex; gap: 16px; justify-content: center; font-size: .74rem; color: var(--muted); }
   .fn-legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  .fn-legend { flex-wrap: wrap; }
+  .fn-legend i.lg-bass { height: 8px; background: var(--gold); border-radius: 2px; }
+  .fn-legend i.lg-high { height: 8px; background: var(--steel); border-radius: 2px; }
+  .fn-wave { position: relative; height: 96px; border-radius: 14px; background: #0E0E11; border: 1px solid rgba(255,255,255,.06); overflow: hidden; touch-action: none; cursor: pointer; }
+  .fn-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .fn-wave-msg { position: absolute; inset: 0; display: grid; place-items: center; font-size: .8rem; color: var(--muted); pointer-events: none; }
+  .fn-wave-msg:empty { display: none; }
+  .fn-wave-tip { position: absolute; top: 6px; transform: translateX(-50%); padding: 2px 7px; border-radius: 6px; background: rgba(0,0,0,.75); font-family: var(--mono); font-size: .72rem; color: var(--text); pointer-events: none; white-space: nowrap; }
+  .fn-eq { display: block; width: 100%; height: 34px; margin-top: 6px; }
+  @media (max-width: 560px) { .fn-wave { height: 80px; } .fn-eq { height: 26px; } }
   .fn-nav .btn { padding: 8px 6px; font-size: .86rem; }
   #fnMark {
     width: 100%; min-height: 96px; border: 0; border-radius: 20px; color: var(--gold-ink); background: var(--gold);
@@ -1002,12 +1012,18 @@
         <div class="fn-artist" id="fnArtist"></div>
       </div>
       <div class="fn-pos"><span id="fnPos">0:00.0</span> <small>/ <span id="fnDur">0:00</span></small></div>
+      <div class="fn-wave" id="fnWaveWrap">
+        <canvas id="fnWave" role="img" aria-label="Lydbilde av sangen: bass i gull, diskant i blått. Trykk for å spole."></canvas>
+        <div class="fn-wave-msg" id="fnWaveMsg">Analyserer lyden …</div>
+        <div class="fn-wave-tip" id="fnWaveTip" hidden></div>
+      </div>
+      <canvas id="fnEq" class="fn-eq" aria-hidden="true"></canvas>
       <div class="fn-scrub">
         <input type="range" id="fnSlider" min="0" max="1000" step="100" value="0" aria-label="Spol i sangen">
         <b class="mk saved" id="fnMarkLine" hidden></b>
         <b class="mk sug" id="fnSugLine" hidden></b>
       </div>
-      <div class="fn-legend"><span><i style="background:var(--text)"></i>Lagret dropp</span><span><i style="background:var(--gold)"></i>Forslag</span></div>
+      <div class="fn-legend"><span><i class="lg-bass"></i>Bass</span><span><i class="lg-high"></i>Diskant</span><span><i style="background:var(--text)"></i>Lagret dropp</span><span><i style="background:var(--gold)"></i>Forslag</span></div>
       <div class="fn-saved" id="fnSaved"></div>
       <div class="fn-seek">
         <button class="btn" type="button" data-seek="-5000">−5 s</button>
@@ -3065,51 +3081,198 @@
 
   /* ---------- Automatisk dropp-forslag (analyse av lyden) ---------- */
   const dropSuggestions = new Map();
+  /**
+   * Analyserer en sang én gang: energi per 50 ms for hele lyden, bass (< ~150 Hz) og diskant (> ~2,5 kHz),
+   * pluss et forslag til dropp. Brukes av «Foreslå dropp» og av lydbildet i Dropp-finneren.
+   */
+  const trackAnalyses = new Map();
+  function analyzeTrack(t) {
+    const key = t.plexKey;
+    if (trackAnalyses.has(key)) return trackAnalyses.get(key);
+    const p = (async () => {
+      const ab = await audioArrayBuffer(t);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const ctx = local.ctx || new AC();
+      const audio = await new Promise((res, rej) => {
+        const pr = ctx.decodeAudioData(ab, res, rej);
+        if (pr && pr.then) pr.then(res, rej);
+      });
+      const sr = audio.sampleRate, hop = 0.05, win = Math.max(1, Math.round(sr * hop));
+      const n = Math.floor(audio.length / win);
+      const chs = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
+      const full = new Float32Array(n), bass = new Float32Array(n), high = new Float32Array(n);
+      const aLo = 1 - Math.exp(-2 * Math.PI * 150 / sr), aHi = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+      let lo = 0, lo2 = 0, mid = 0;
+      for (let w = 0; w < n; w++) {
+        let sf = 0, sb = 0, sh = 0;
+        const st = w * win;
+        for (let i = st; i < st + win; i++) {
+          let v = 0;
+          for (let c = 0; c < chs.length; c++) v += chs[c][i];
+          v /= chs.length;
+          lo += aLo * (v - lo); lo2 += aLo * (lo - lo2);   // 2. ordens lavpass for bassen
+          mid += aHi * (v - mid);                          // alt under ~2,5 kHz
+          const h = v - mid;
+          sf += v * v; sb += lo2 * lo2; sh += h * h;
+        }
+        full[w] = Math.sqrt(sf / win); bass[w] = Math.sqrt(sb / win); high[w] = Math.sqrt(sh / win);
+      }
+      // Forslag til dropp (samme metode som før, på samlet energi)
+      const pre = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + full[i];
+      const mean = (a, b) => { a = Math.max(0, a); b = Math.min(n, b); return b > a ? (pre[b] - pre[a]) / (b - a) : 0; };
+      const span = Math.round(4 / hop);
+      const startW = Math.round(6 / hop);
+      const endW = Math.min(n - span, Math.round(Math.min(audio.duration * 0.85, 180) / hop));
+      let best = -Infinity, bestW = startW;
+      for (let w = startW; w < endW; w++) {
+        const after = mean(w, w + span), before = mean(w - span, w);
+        const score = (after - before) * after;
+        if (score > best) { best = score; bestW = w; }
+      }
+      let ref = bestW, bestD = -Infinity;
+      for (let w = bestW - 20; w <= bestW + 20; w++) {
+        const d = mean(w, w + 4) - mean(w - 4, w);
+        if (d > bestD) { bestD = d; ref = w; }
+      }
+      const sug = Math.max(0, Math.round((ref * hop * 1000) / 100) * 100);
+      // Skaler hvert bånd for visning (98-persentil = full høyde)
+      const norm = (arr) => {
+        const sorted = Float32Array.from(arr).sort();
+        const top = sorted[Math.floor(sorted.length * 0.98)] || 1;
+        return arr.map((x) => Math.min(1, x / top));
+      };
+      return { hop, durMs: audio.duration * 1000, full: norm(full), bass: norm(bass), high: norm(high), sug };
+    })();
+    trackAnalyses.set(key, p);
+    p.catch(() => trackAnalyses.delete(key));
+    while (trackAnalyses.size > 6) trackAnalyses.delete(trackAnalyses.keys().next().value);
+    return p;
+  }
   async function suggestDrop(t) {
     if (dropSuggestions.has(t.plexKey)) return dropSuggestions.get(t.plexKey);
-    const buf = await audioArrayBuffer(t);
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = local.ctx || new AC();
-    const audio = await new Promise((res, rej) => {
-      const p = ctx.decodeAudioData(buf, res, rej);
-      if (p && p.then) p.then(res, rej);
-    });
-    const sr = audio.sampleRate, hop = 0.05, win = Math.max(1, Math.round(sr * hop));
-    const n = Math.floor(audio.length / win);
-    const chs = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
-    const e = new Float32Array(n);
-    for (let w = 0; w < n; w++) {
-      let s = 0, cnt = 0;
-      const st = w * win;
-      for (let i = st; i < st + win; i += 4) {
-        let v = 0;
-        for (let c = 0; c < chs.length; c++) v += chs[c][i];
-        v /= chs.length; s += v * v; cnt++;
-      }
-      e[w] = Math.sqrt(s / Math.max(1, cnt));
-    }
-    const pre = new Float64Array(n + 1);
-    for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + e[i];
-    const mean = (a, b) => { a = Math.max(0, a); b = Math.min(n, b); return b > a ? (pre[b] - pre[a]) / (b - a) : 0; };
-    const span = Math.round(4 / hop);
-    const startW = Math.round(6 / hop);
-    const endW = Math.min(n - span, Math.round(Math.min(audio.duration * 0.85, 180) / hop));
-    let best = -Infinity, bestW = startW;
-    for (let w = startW; w < endW; w++) {
-      const after = mean(w, w + span), before = mean(w - span, w);
-      const score = (after - before) * after;
-      if (score > best) { best = score; bestW = w; }
-    }
-    // Finjuster: største økning i energi innenfor ±1 s
-    let ref = bestW, bestD = -Infinity;
-    for (let w = bestW - 20; w <= bestW + 20; w++) {
-      const d = mean(w, w + 4) - mean(w - 4, w);
-      if (d > bestD) { bestD = d; ref = w; }
-    }
-    const ms = Math.max(0, Math.round((ref * hop * 1000) / 100) * 100);
+    const ms = (await analyzeTrack(t)).sug;
     dropSuggestions.set(t.plexKey, ms);
     return ms;
   }
+
+  /* ---------- Lydbilde («equalizer») i Dropp-finneren ---------- */
+  const wave = { an: null, key: null, raf: 0, analyser: null, bins: null };
+  function waveCanvas(cv) {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    return { g: cv.getContext('2d'), w, h, dpr };
+  }
+  function cssVar(name, fb) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fb; }
+  function drawWave() {
+    const cv = $('fnWave');
+    if (!cv || $('finder').hidden) return;
+    const { g, w, h, dpr } = waveCanvas(cv);
+    g.clearRect(0, 0, w, h);
+    const an = wave.an;
+    if (!an) return;
+    const t = finderTrack();
+    const durMs = (liveState && liveState.duration) || an.durMs;
+    const n = an.full.length, mid = Math.round(h * 0.62);
+    const gold = cssVar('--gold', '#D4B072'), steel = cssVar('--steel', '#7EA0C9');
+    const colW = Math.max(1, Math.round(2 * dpr)), gap = Math.max(1, Math.round(dpr));
+    for (let x = 0; x < w; x += colW + gap) {
+      const a = Math.floor((x / w) * n), b = Math.max(a + 1, Math.floor(((x + colW) / w) * n));
+      let f = 0, bs = 0, hi = 0;
+      for (let i = a; i < b && i < n; i++) { if (an.full[i] > f) f = an.full[i]; if (an.bass[i] > bs) bs = an.bass[i]; if (an.high[i] > hi) hi = an.high[i]; }
+      g.fillStyle = 'rgba(255,255,255,.09)';
+      g.fillRect(x, mid - f * (mid - 4), colW, f * (mid - 4));          // samlet nivå (svakt)
+      g.fillStyle = gold;
+      g.fillRect(x, mid - bs * (mid - 4), colW, bs * (mid - 4));        // bass oppover
+      g.fillStyle = steel;
+      g.fillRect(x, mid + 2, colW, hi * (h - mid - 6));                  // diskant nedover
+    }
+    const xAt = (ms) => Math.round((ms / durMs) * w);
+    const line = (ms, color, width, dash) => {
+      if (!(ms >= 0) || ms > durMs) return;
+      g.save(); g.strokeStyle = color; g.lineWidth = width * dpr; if (dash) g.setLineDash(dash.map((d) => d * dpr));
+      g.beginPath(); g.moveTo(xAt(ms) + 0.5, 0); g.lineTo(xAt(ms) + 0.5, h); g.stroke(); g.restore();
+    };
+    if (finder.suggestion != null) line(finder.suggestion, gold, 1.5, [4, 3]);
+    if (t && t.dropMs > 0) line(t.dropMs, cssVar('--text', '#F4F1EA'), 2);
+    const ok = liveState && t && (liveState.uri === trackUri(t) || liveState.linkedUri === trackUri(t));
+    if (ok) {
+      const pos = liveState.paused ? liveState.position : Math.min(durMs, liveState.position + (performance.now() - liveState.stamp));
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, xAt(pos), h);   // spilt del dempes litt
+      line(pos, '#FF5A4F', 2);
+    }
+  }
+  async function loadWave(t) {
+    wave.an = null; wave.key = t && t.plexKey;
+    drawWave();
+    const msg = $('fnWaveMsg');
+    if (!t || t.source !== 'plex') { $('fnWaveWrap').hidden = true; return; }
+    $('fnWaveWrap').hidden = false;
+    msg.textContent = 'Analyserer lyden …';
+    try {
+      const an = await analyzeTrack(t);
+      if (wave.key !== t.plexKey) return;
+      wave.an = an; msg.textContent = '';
+    } catch { if (wave.key === t.plexKey) msg.textContent = 'Kunne ikke analysere lyden.'; }
+    drawWave();
+  }
+  function waveSeekFromEvent(e, commit) {
+    const wrap = $('fnWaveWrap'), r = wrap.getBoundingClientRect();
+    const durMs = (liveState && liveState.duration) || (wave.an && wave.an.durMs);
+    if (!durMs) return;
+    const x = Math.min(r.width, Math.max(0, e.clientX - r.left));
+    const ms = Math.round((x / r.width) * durMs / 100) * 100;
+    const tip = $('fnWaveTip');
+    tip.hidden = false; tip.style.left = Math.min(r.width - 30, Math.max(30, x)) + 'px'; tip.textContent = fmtMs(ms, true);
+    if (commit) {
+      tip.hidden = true;
+      outSeek(ms).catch(() => {});
+      if (liveState) { liveState.position = ms; liveState.stamp = performance.now(); }
+      drawWave();
+    }
+  }
+  /** Live EQ-stolper fra lyden som spilles (Web Audio). */
+  function eqAnalyser() {
+    if (!local.ctx || !local.gain) return null;
+    if (useBuf() ? false : local.el !== local.elWA) return null; // reserve-avspilleren går utenom Web Audio
+    if (!wave.analyser) {
+      try {
+        wave.analyser = local.ctx.createAnalyser();
+        wave.analyser.fftSize = 2048; wave.analyser.smoothingTimeConstant = 0.72;
+        local.gain.connect(wave.analyser);
+        wave.bins = new Uint8Array(wave.analyser.frequencyBinCount);
+      } catch { wave.analyser = null; }
+    }
+    return wave.analyser;
+  }
+  function eqFrame() {
+    wave.raf = 0;
+    if (!finder.active || $('finder').hidden) return;
+    const cv = $('fnEq');
+    const { g, w, h, dpr } = waveCanvas(cv);
+    g.clearRect(0, 0, w, h);
+    const an = eqAnalyser();
+    const playing = liveState && !liveState.paused;
+    if (an && playing) {
+      an.getByteFrequencyData(wave.bins);
+      const bars = 32, sr = local.ctx.sampleRate, nb = wave.bins.length;
+      const gold = cssVar('--gold', '#D4B072'), steel = cssVar('--steel', '#7EA0C9');
+      const bw = w / bars;
+      for (let i = 0; i < bars; i++) {
+        // logaritmisk fordeling 30 Hz – 16 kHz
+        const f0 = 30 * Math.pow(16000 / 30, i / bars), f1 = 30 * Math.pow(16000 / 30, (i + 1) / bars);
+        const b0 = Math.max(0, Math.floor(f0 / (sr / 2) * nb)), b1 = Math.min(nb, Math.max(b0 + 1, Math.ceil(f1 / (sr / 2) * nb)));
+        let m = 0; for (let k = b0; k < b1; k++) if (wave.bins[k] > m) m = wave.bins[k];
+        const v = m / 255, bh = Math.max(2 * dpr, v * h);
+        g.fillStyle = f1 < 250 ? gold : f0 > 2500 ? steel : 'rgba(244,241,234,.55)';
+        g.fillRect(Math.round(i * bw + bw * 0.18), h - bh, Math.max(1, Math.round(bw * 0.64)), bh);
+      }
+    }
+    drawWave();
+    wave.raf = requestAnimationFrame(eqFrame);
+  }
+  function startEq() { if (!wave.raf) wave.raf = requestAnimationFrame(eqFrame); }
   let autoDropping = false;
   async function autoDropAll() {
     if (autoDropping) return;
@@ -4157,6 +4320,8 @@
     renderFinder();
     finder.suggestion = null;
     $('fnAccept').hidden = true;
+    loadWave(t);
+    startEq();
     let start = t.dropMs > 0 ? Math.max(0, t.dropMs - 5000) : settings.finder.startSek * 1000;
     if (t.source === 'plex') {
       const idx = finder.idx;
@@ -4586,6 +4751,14 @@
       finder.dragging = false;
     });
     sl.addEventListener('pointerup', () => { setTimeout(() => { finder.dragging = false; }, 300); });
+    const wv = $('fnWaveWrap');
+    let waveDown = false;
+    wv.addEventListener('pointerdown', (e) => { waveDown = true; try { wv.setPointerCapture(e.pointerId); } catch { /* ignorer */ } waveSeekFromEvent(e, false); });
+    wv.addEventListener('pointermove', (e) => waveSeekFromEvent(e, false));
+    wv.addEventListener('pointerup', (e) => { if (waveDown) { waveDown = false; waveSeekFromEvent(e, true); } });
+    wv.addEventListener('pointercancel', () => { waveDown = false; $('fnWaveTip').hidden = true; });
+    wv.addEventListener('pointerleave', () => { if (!waveDown) $('fnWaveTip').hidden = true; });
+    window.addEventListener('resize', () => { if (finder.active) drawWave(); });
     bindConsent();
     $('adminLink').textContent = isAdmin ? 'Logg ut admin' : 'Admin';
     $('appVersion').textContent = 'v' + APP_VERSION;
