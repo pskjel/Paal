@@ -36,3 +36,11 @@ Snarveier: `Space`/`M` = Mål, `T` = Timeout, `P` = Pause, `S` = stopp med fade,
 
 Sangene kan ligge i Cloudflare R2 bak en Worker med klubbkode, slik at Plex ikke trengs på kamp. Se [`sky/SKY.md`](sky/SKY.md).
 Funksjonen er av til `CLOUD_URL` i `index.html` settes. Kjør `python3 tools/oppdater-csp.py` etterpå.
+
+## Planlagt
+
+### 2.0 – Uten Plex (på vent)
+Gjøre skyen til eneste lager for sangene, slik at Plex kan fjernes:
+- Admin laster opp MP3-filer direkte fra PC-en til skylagringen.
+- Dropp-finneren spiller sangene fra skyen i stedet for fra Plex.
+- Sangene får egne faste ID-er i stedet for Plex-nummeret. Det trengs en overgang for sangene som allerede ligger oppe som `t/<plexKey>`.
