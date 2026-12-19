@@ -2,7 +2,7 @@
 <html lang="nb">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-jVYdNH2U4yAYbH36+6EOyxFI/ygdVc3JlpxGXzNQGJ0=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-LcTGV0QunXqUkhVWH0+9xgdQNuJBHaCOHGz8huIRVoQ=' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://*.plex.direct:* https://plex.tv https://*.plex.tv https://*.scdn.co https://*.spotifycdn.com; media-src 'self' data: blob: https://*.plex.direct:* https://kampdj-musikk.kampdj.workers.dev; connect-src 'self' https://plex.tv https://*.plex.tv https://*.plex.direct:* https://api.spotify.com https://accounts.spotify.com https://*.spotify.com wss://*.spotify.com https://kampdj-musikk.kampdj.workers.dev; frame-src https://sdk.scdn.co; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0B0B0D">
@@ -481,6 +481,8 @@
   .pl-row.editing { border-color: #4A3F2A; background: #1A1813; }
   .pl-row input { flex: 1 1 180px; min-width: 0; }
   .pl-cnt { flex: none; }
+  .trk .d .gain { font-size: .7rem; color: var(--muted); font-family: var(--mono); }
+  .trk .d .gain.stale { color: var(--warn); }
   .pl-row .acts, .pl-banner .acts { display: flex; gap: 6px; flex-wrap: wrap; }
   .pl-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 6px; border-radius: 12px; background: #1A1813; border: 1px solid #4A3F2A; color: var(--gold); font-weight: 600; font-size: .9rem; }
   .pl-cb { width: 20px; height: 20px; accent-color: var(--gold); cursor: pointer; }
@@ -885,6 +887,7 @@
         </div>
       </div>
       <label class="chk"><input type="checkbox" id="sFade"> Myk fade ut de siste 1,5 sek før auto-stopp (av = brå kutt)</label>
+      <label class="chk"><input type="checkbox" id="sNormalize"> Jevn ut volumet mellom sangene (bruker målingen fra «Jevn ut volum»)</label>
       <label class="chk"><input type="checkbox" id="sPauseNext"> PAUSE spiller neste sang automatisk når en sang er ferdig</label>
       <div class="hint">Auto-stopp gjelder bare MÅL-sanger (0 = av). Volum er prosent av hovedvolumet. Lagres automatisk.</div>
 
@@ -924,9 +927,10 @@
         <div class="row">
           <button class="btn primary" id="prepBtn" type="button">Gjør klar til kamp</button>
           <button class="btn" id="autoDropBtn" type="button">Foreslå dropp automatisk</button>
+          <button class="btn" id="levelBtn" type="button">Jevn ut volum</button>
         </div>
         <div class="hint" id="prepHint"></div>
-        <div class="hint">«Gjør klar til kamp» lagrer sangene på denne enheten, så musikken virker selv om nettet i hallen faller ut. «Foreslå dropp» analyserer lyden og setter starttid for sangene i valgt kategori som står på 0:00.</div>
+        <div class="hint">«Gjør klar til kamp» lagrer sangene på denne enheten, så musikken virker selv om nettet i hallen faller ut. «Foreslå dropp» analyserer lyden og setter starttid for sangene i valgt kategori som står på 0:00. «Jevn ut volum» måler hvor høyt hver sang oppleves der den spilles fra (droppet), slik at alle havner på samme nivå.</div>
 
         <div class="section">
           <h3>Publiser fast liste for alle</h3>
@@ -1225,7 +1229,7 @@
   const OWNER_NAME = '[KLUBBENS NAVN]';
   const OWNER_EMAIL = '[KONTAKT-E-POST]';
   const TERMS_VERSION = '2026-11-23';
-  const APP_VERSION = '2026-12-19.2';
+  const APP_VERSION = '2026-12-19.3';
   // Admin-innlogging. K = PBKDF2(passord, salt, iter). Bare SHA-256(K) står her.
   // Admin-økten bevises med K selv, som bare kan lages med riktig passord.
   const ADMIN_USER = 'pskjel';
@@ -1293,7 +1297,7 @@
     pause: { navn: 'Pause', btn: 'pauseBtn' }
   };
   const DEFAULT_SETTINGS = {
-    autoStopSek: 5, autoStopFade: true, pauseAutoNext: true, vol: { mal: 100, timeout: 65, pause: 70 },
+    autoStopSek: 5, autoStopFade: true, pauseAutoNext: true, normalize: true, vol: { mal: 100, timeout: 65, pause: 70 },
     finder: { startSek: 30, reaksjonSek: 0.2, bareUtenDropp: true }
   };
 
@@ -1427,7 +1431,7 @@
   let busy = false;
   let fadeToken = 0;
   let isFading = false;
-  let volFactor = 1;           // kategori-volum for det som spilles nå (0–1)
+  let volFactor = 1;           // kategori-volum × utjevning for det som spilles nå (kan være > 1)
   let autoStopTimer = null;
   let autoStopAt = null;       // tidspunkt (Date.now()) da MÅL-sangen stoppes automatisk
   let autoTagEl = null;
@@ -1441,6 +1445,12 @@
   function clampVol(v) { v = Number(v); return Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : 100; }
   function emptyPlayed() { return { mal: [], timeout: [], pause: [] }; }
 
+  /** Volumjustering målt av «Jevn ut volum»: gainDb (−24…+12 dB) og dropMs den ble målt fra. */
+  function gainFields(o) {
+    const g = Number(o.gainDb), at = Number(o.gainAt);
+    if (o.gainDb === undefined || o.gainDb === null || !Number.isFinite(g) || g < -24 || g > 12) return {};
+    return { gainDb: Math.round(g * 10) / 10, gainAt: Number.isFinite(at) && at >= 0 ? Math.round(at) : 0 };
+  }
   function normalizeTrack(o, defaultCat = 'mal') {
     if (!o || typeof o !== 'object') return null;
     if (o.source === 'plex') {
@@ -1458,7 +1468,8 @@
         thumb: typeof o.thumb === 'string' && SAFE_PLEX_PATH.test(o.thumb) ? o.thumb : '',
         fileName: typeof o.fileName === 'string' ? o.fileName.slice(0, 200) : '',
         dropMs: Number.isFinite(d) && d >= 0 ? Math.round(d) : 0,
-        ...(o.dropSource === 'manual' || o.dropSource === 'auto' ? { dropSource: o.dropSource } : {})
+        ...(o.dropSource === 'manual' || o.dropSource === 'auto' ? { dropSource: o.dropSource } : {}),
+        ...gainFields(o)
       };
     }
     const tid = parseTrackId(o.spotifyUri || o.uri || o.url || o.link || o.trackId || '');
@@ -1503,6 +1514,7 @@
     if (Number.isFinite(a) && a >= 0 && a <= 600) s.autoStopSek = Math.round(a * 10) / 10;
     if (typeof raw.autoStopFade === 'boolean') s.autoStopFade = raw.autoStopFade;
     if (typeof raw.pauseAutoNext === 'boolean') s.pauseAutoNext = raw.pauseAutoNext;
+    if (typeof raw.normalize === 'boolean') s.normalize = raw.normalize;
     if (raw.vol && typeof raw.vol === 'object') CAT_KEYS.forEach((k) => { if (raw.vol[k] !== undefined && raw.vol[k] !== '') s.vol[k] = clampVol(raw.vol[k]); });
     const f = raw.finder && typeof raw.finder === 'object' ? raw.finder : {};
     const fs = Number(f.startSek);
@@ -2764,13 +2776,15 @@
     }
   }
   function localSetVolume(v) {
-    v = Math.max(0, Math.min(1, v));
+    // Web Audio kan forsterke (> 1) – trengs når en svak sang løftes. Vanlig <audio> stopper på 1.
+    const waPath = !!(local.wa && local.gain) && (useBuf() || local.el === local.elWA);
+    v = Math.max(0, Math.min(waPath ? 4 : 1, v));
     if (local.wa && local.gain) {
       const g = local.gain.gain;
       try { g.cancelScheduledValues(local.ctx.currentTime); } catch { /* ignorer */ }
       g.value = (useBuf() || local.el === local.elWA) ? v : 1;
     }
-    if (!useBuf() && local.el && local.el !== local.elWA) { try { local.el.volume = v; } catch { /* iOS: skrivebeskyttet */ } }
+    if (!useBuf() && local.el && local.el !== local.elWA) { try { local.el.volume = Math.min(1, v); } catch { /* iOS: skrivebeskyttet */ } }
   }
   /**
    * Planlegger fade-ut på lydmotorens egen klokke (Web Audio). Gjennomføres av lydsystemet selv om
@@ -2961,7 +2975,7 @@
     }
     cancelFade();
     local.seq++;
-    volFactor = (settings.vol[track.kategori] ?? 100) / 100;
+    volFactor = ((settings.vol[track.kategori] ?? 100) / 100) * trackGain(track);
     localUnlock();
     if (useBuf()) {
       const startSec = Math.max(0, (track.dropMs || 0) / 1000);
@@ -3165,10 +3179,13 @@
       const n = Math.floor(audio.length / win);
       const chs = Array.from({ length: audio.numberOfChannels }, (_, i) => audio.getChannelData(i));
       const full = new Float32Array(n), bass = new Float32Array(n), high = new Float32Array(n);
+      const lk = new Float32Array(n), pk = new Float32Array(n);   // lydstyrke (K-veid middelkvadrat) og topp
       const aLo = 1 - Math.exp(-2 * Math.PI * 150 / sr), aHi = 1 - Math.exp(-2 * Math.PI * 2500 / sr);
+      const aK1 = 1 - Math.exp(-2 * Math.PI * 100 / sr), aK2 = 1 - Math.exp(-2 * Math.PI * 1500 / sr);
       let lo = 0, lo2 = 0, mid = 0;
+      const k1 = new Float64Array(chs.length), k2 = new Float64Array(chs.length);
       for (let w = 0; w < n; w++) {
-        let sf = 0, sb = 0, sh = 0;
+        let sf = 0, sb = 0, sh = 0, sk = 0, p = 0;
         const st = w * win;
         for (let i = st; i < st + win; i++) {
           let v = 0;
@@ -3178,8 +3195,16 @@
           mid += aHi * (v - mid);                          // alt under ~2,5 kHz
           const h = v - mid;
           sf += v * v; sb += lo2 * lo2; sh += h * h;
+          // Tilnærmet K-veiing (ITU-R BS.1770), per kanal og summert: kutt under ~100 Hz, løft over ~1,5 kHz
+          for (let c = 0; c < chs.length; c++) {
+            const x = chs[c][i];
+            k1[c] += aK1 * (x - k1[c]); const hp = x - k1[c]; k2[c] += aK2 * (hp - k2[c]); const kv = hp + 0.58 * (hp - k2[c]);
+            sk += kv * kv;
+            const a = x < 0 ? -x : x; if (a > p) p = a;
+          }
         }
         full[w] = Math.sqrt(sf / win); bass[w] = Math.sqrt(sb / win); high[w] = Math.sqrt(sh / win);
+        lk[w] = sk / win; pk[w] = p;
       }
       // Forslag til dropp (samme metode som før, på samlet energi)
       const pre = new Float64Array(n + 1);
@@ -3206,13 +3231,67 @@
         const top = sorted[Math.floor(sorted.length * 0.98)] || 1;
         return arr.map((x) => Math.min(1, x / top));
       };
-      return { hop, durMs: audio.duration * 1000, full: norm(full), bass: norm(bass), high: norm(high), sug };
+      return { hop, durMs: audio.duration * 1000, full: norm(full), bass: norm(bass), high: norm(high), lk, pk, sug };
     })();
     trackAnalyses.set(key, p);
     p.catch(() => trackAnalyses.delete(key));
     while (trackAnalyses.size > 6) trackAnalyses.delete(trackAnalyses.keys().next().value);
     return p;
   }
+  /* ---------- Volumutjevning ---------- */
+  const LOUD_TARGET = -11;   // ca. LUFS – passer for hall; høyere sanger dempes, svakere løftes
+  /** Hvor mye av sangen som faktisk spilles, per kategori (fra droppet). */
+  const measureSpanMs = (t) => (t.kategori === 'mal' ? 12000 : t.kategori === 'timeout' ? 45000 : Infinity);
+  function gainFromAnalysis(an, t) {
+    const from = Math.max(0, Math.floor((t.dropMs || 0) / 1000 / an.hop));
+    const span = measureSpanMs(t);
+    const to = Math.min(an.lk.length, Number.isFinite(span) ? from + Math.ceil(span / 1000 / an.hop) : an.lk.length);
+    let sum = 0, cnt = 0, peak = 0;
+    for (let i = from; i < to; i++) {
+      if (an.pk[i] > peak) peak = an.pk[i];
+      if (an.lk[i] > 1e-7) { sum += an.lk[i]; cnt++; }   // stillhet (< −70 dB) teller ikke
+    }
+    if (!cnt) return null;
+    const loud = 10 * Math.log10(sum / cnt) - 0.691 + 1.05;   // +1,05: kalibrert mot ffmpeg ebur128 (tilnærmet K-filter)
+    let g = LOUD_TARGET - loud;
+    if (peak > 0) g = Math.min(g, -20 * Math.log10(peak) - 0.5);   // aldri så høyt at lyden klipper
+    g = Math.max(-18, Math.min(9, g));
+    return { gainDb: Math.round(g * 10) / 10, loud: Math.round(loud * 10) / 10 };
+  }
+  async function measureGain(t) {
+    if (!t || t.source !== 'plex') return false;
+    const r = gainFromAnalysis(await analyzeTrack(t), t);
+    if (!r) return false;
+    t.gainDb = r.gainDb; t.gainAt = t.dropMs || 0;
+    return true;
+  }
+  /** Volumfaktor for en sang (1 = uendret). */
+  function trackGain(t) {
+    if (!settings.normalize || !t || !Number.isFinite(t.gainDb)) return 1;
+    return Math.pow(10, t.gainDb / 20);
+  }
+  let leveling = false;
+  async function levelAll() {
+    if (leveling) return;
+    if (!plexReady() && !(await plexConnect(false))) return;
+    const all = tracks.filter((t) => t.source === 'plex');
+    const todo = all.filter((t) => !Number.isFinite(t.gainDb) || t.gainAt !== (t.dropMs || 0));
+    if (!todo.length) { notify('Alle sangene er allerede målt. Volumet er jevnet ut.', 'success', { key: 'level' }); return; }
+    leveling = true;
+    const btn = $('levelBtn');
+    btn.disabled = true;
+    let ok = 0, failed = 0;
+    for (const t of todo) {
+      btn.textContent = `Måler ${ok + failed + 1} av ${todo.length} …`;
+      try { if (await measureGain(t)) ok++; else failed++; } catch { failed++; }
+      if ((ok + failed) % 5 === 0) saveTracks();
+    }
+    saveTracks(); renderAll();
+    btn.disabled = false; btn.textContent = 'Jevn ut volum';
+    leveling = false;
+    notify(`Målte ${ok} sanger${failed ? `, ${failed} feilet` : ''}. ${settings.normalize ? 'Volumet jevnes nå ut ved avspilling.' : 'Slå på «Jevn ut volumet» under Innstillinger.'} Husk å publisere listen så alle får det.`, failed ? 'warn' : 'success', { key: 'level', timeout: 9000 });
+  }
+
   async function suggestDrop(t) {
     if (dropSuggestions.has(t.plexKey)) return dropSuggestions.get(t.plexKey);
     const ms = (await analyzeTrack(t)).sug;
@@ -3349,7 +3428,7 @@
     let ok = 0, failed = 0;
     for (const t of list) {
       btn.textContent = `Analyserer ${ok + failed + 1} av ${list.length} …`;
-      try { t.dropMs = await suggestDrop(t); t.dropSource = 'auto'; ok++; saveTracks(); } catch { failed++; }
+      try { t.dropMs = await suggestDrop(t); t.dropSource = 'auto'; await measureGain(t).catch(() => {}); ok++; saveTracks(); } catch { failed++; }
     }
     renderAll();
     btn.disabled = false; btn.textContent = 'Foreslå dropp automatisk';
@@ -4131,6 +4210,12 @@
       const d = document.createElement('div'); d.className = 'd'; d.textContent = fmtMs(t.dropMs, true) + (t.dropMs > 0 && !isManualDrop(t) ? ' auto' : '');
       d.title = (t.dropMs / 1000).toFixed(1) + ' sek' + (t.dropMs > 0 ? (isManualDrop(t) ? ' · satt manuelt' : ' · automatisk forslag – ikke bekreftet') : '');
       if (t.dropMs > 0 && !isManualDrop(t)) d.style.opacity = '.6';
+      if (Number.isFinite(t.gainDb)) {
+        const gd = document.createElement('small'); gd.className = 'gain' + (t.gainAt !== (t.dropMs || 0) ? ' stale' : '');
+        gd.textContent = (t.gainDb > 0 ? '+' : t.gainDb < 0 ? '−' : '±') + Math.abs(t.gainDb).toFixed(1) + ' dB';
+        gd.title = 'Volumjustering' + (t.gainAt !== (t.dropMs || 0) ? ' – målt før droppet ble endret, trykk «Jevn ut volum» igjen' : '');
+        d.append(document.createElement('br'), gd);
+      }
       const acts = document.createElement('div'); acts.className = 'acts';
       acts.append(
         mkBtn('Test dropp', 'btn sm', () => { unlockAudio(); playTrack(t, 'test'); }),
@@ -4171,6 +4256,7 @@
     $('sAuto').value = String(settings.autoStopSek);
     $('sFade').checked = settings.autoStopFade;
     $('sPauseNext').checked = settings.pauseAutoNext;
+    $('sNormalize').checked = settings.normalize;
     CAT_KEYS.forEach((k) => { $('sVol-' + k).value = settings.vol[k]; });
     $('sFinderStart').value = String(settings.finder.startSek);
     $('sFinderReact').value = String(settings.finder.reaksjonSek);
@@ -4394,7 +4480,7 @@
       innstillinger: settings,
       spillelister: playlistsFor(tracks),
       tracks: tracks.map((t) => t.source === 'plex'
-        ? { id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource }
+        ? { id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource, ...gainFields(t) }
         : { id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, spotifyUri: t.spotifyUri, dropMs: t.dropMs, dropSource: t.dropSource })
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -4446,6 +4532,7 @@
       autoStopSek: Number.isFinite(a) ? a : settings.autoStopSek,
       autoStopFade: $('sFade').checked,
       pauseAutoNext: $('sPauseNext').checked,
+      normalize: $('sNormalize').checked,
       vol,
       finder: {
         startSek: Number.isFinite(fs) ? fs : settings.finder.startSek,
@@ -4560,6 +4647,7 @@
     const ms = Math.max(0, Math.round((pos - settings.finder.reaksjonSek * 1000) / 100) * 100);
     t.dropMs = ms;
     t.dropSource = 'manual';
+    measureGain(t).then((ok) => { if (ok) { saveTracks(); renderTrackList(); } }).catch(() => {});
     saveTracks();
     finder.saved++;
     renderAll();
@@ -4591,6 +4679,7 @@
     if (!t || finder.suggestion == null) return;
     t.dropMs = finder.suggestion;
     t.dropSource = 'manual';
+    measureGain(t).then((ok) => { if (ok) { saveTracks(); renderTrackList(); } }).catch(() => {});
     saveTracks();
     finder.saved++;
     renderAll();
@@ -4793,8 +4882,8 @@
     if (!list.length) { notify('Ingen Plex-sanger å publisere.', 'warn', { key: 'publish' }); return; }
     const payload = {
       app: 'kampdj', versjon: 3, publisert: new Date().toISOString(), kilde: 'plex',
-      innstillinger: { autoStopSek: settings.autoStopSek, autoStopFade: settings.autoStopFade, pauseAutoNext: settings.pauseAutoNext, vol: settings.vol },
-      tracks: list.map((t) => ({ id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource })),
+      innstillinger: { autoStopSek: settings.autoStopSek, autoStopFade: settings.autoStopFade, pauseAutoNext: settings.pauseAutoNext, normalize: settings.normalize, vol: settings.vol },
+      tracks: list.map((t) => ({ id: t.id, kategori: t.kategori, tittel: t.tittel, artist: t.artist, source: 'plex', plexKey: t.plexKey, partKey: t.partKey, durationMs: t.durationMs, thumb: t.thumb, fileName: t.fileName, dropMs: t.dropMs, dropSource: t.dropSource, ...gainFields(t) })),
       spillelister: playlistsFor(list)
     };
     if ($('pubShare').checked) {
@@ -4958,6 +5047,7 @@
       window.location.reload();
     });
     $('publishBtn').addEventListener('click', publishList);
+    $('levelBtn').addEventListener('click', levelAll);
     $('plNewBtn').addEventListener('click', createPlaylist);
     $('plNewName').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); createPlaylist(); } });
     document.body.classList.toggle('cloud-on', !!CLOUD_URL);
@@ -5041,6 +5131,7 @@
     ['sAuto', 'sVol-mal', 'sVol-timeout', 'sVol-pause'].forEach((id) => $(id).addEventListener('change', () => { onSettingsChange(); renderSettings(); }));
     $('sFade').addEventListener('change', onSettingsChange);
     $('sPauseNext').addEventListener('change', onSettingsChange);
+    $('sNormalize').addEventListener('change', onSettingsChange);
     ['sFinderStart', 'sFinderReact'].forEach((id) => $(id).addEventListener('change', () => { onSettingsChange(); renderSettings(); }));
     $('sFinderOnly').addEventListener('change', onSettingsChange);
 
